@@ -17,4 +17,5 @@ jobs:
         with:
           path: .build-cache
           key: test-${{ hashFiles('Cargo.lock', 'packaging/Dockerfile', 'scripts/build-embed-deps.sh') }}
+      - run: scripts/site-pt.py --check
       - run: CACHE="$PWD/.build-cache" packaging/test.sh

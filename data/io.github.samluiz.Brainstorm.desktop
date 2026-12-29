@@ -2,11 +2,13 @@
 Type=Application
 Name=brAInstorm
 Comment=Talk out loud with Claude and ChatGPT, who hear you and each other
+Comment[pt_BR]=Converse em voz alta com o Claude e o ChatGPT, que ouvem você e um ao outro
 Exec=brainstorm-ui
 Icon=io.github.samluiz.Brainstorm
 Terminal=false
 Categories=AudioVideo;Audio;
 Keywords=voice;talk;conversation;brainstorm;Claude;ChatGPT;AI;assistant;
+Keywords[pt_BR]=voz;falar;conversa;brainstorm;Claude;ChatGPT;IA;assistente;
 StartupNotify=true
 StartupWMClass=io.github.samluiz.Brainstorm
 SingleMainWindow=true

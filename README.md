@@ -23,14 +23,16 @@ the identity, [packaging/README.md](packaging/README.md) the AppImage and its li
 Everything lives on `main`; a tag publishes it. Set `version` in `Cargo.toml`, run
 `cargo check` so that `Cargo.lock` follows, commit, then:
 
-    git tag v0.5.1
-    git push origin main v0.5.1
+    git tag v0.6.0
+    git push origin main v0.6.0
 
 GitHub Actions refuses a tag that is not on `main` or differs from `Cargo.toml`, runs the
 tests, builds the AppImage, runs it on Ubuntu 24.04 and Fedora 44, and publishes the
 release. The website's download button always gets the newest one.
 
-The website is `site/`, a static website on Railway. To publish a change:
+The website is `site/`, a static website on Railway. The Portuguese page is written from the
+English one: after changing `site/index.html` or `scripts/site-pt.py`, run the latter. To
+publish a change:
 
     cd site && railway up . --path-as-root --website --service landing
 

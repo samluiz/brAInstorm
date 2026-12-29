@@ -4,6 +4,9 @@
 //!     canvas demo         one maximized window that prints what the canvas reports
 #[path = "../src/canvas.rs"]
 mod canvas;
+#[allow(dead_code)]
+#[path = "../src/i18n.rs"]
+mod i18n;
 
 use adw::prelude::*;
 use brainstorm_protocol::{Participant, Snapshot, Turn, VoiceLink};

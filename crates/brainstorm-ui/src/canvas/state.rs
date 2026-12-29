@@ -1,4 +1,5 @@
 //! What a snapshot means on screen, free of GTK so it can be tested.
+use crate::i18n::mark;
 use brainstorm_protocol::{Snapshot, Turn, VoiceLink};
 use std::time::{Duration, Instant};
 
@@ -18,23 +19,24 @@ pub enum Status {
 }
 
 impl Status {
+    /// In English, like `text_for`: to be translated where it is shown.
     pub fn text(self) -> &'static str {
         match self {
-            Self::Speaking => "Speaking",
-            Self::HasTurn => "Has the floor",
-            Self::Listening => "Listening",
-            Self::NotListening => "Not listening",
-            Self::HeldBack => "Held back",
-            Self::MicOff => "Mic off",
-            Self::WaitingForApp => "Waiting for voice mode",
-            Self::Offline => "Not connected",
+            Self::Speaking => mark("Speaking"),
+            Self::HasTurn => mark("Has the floor"),
+            Self::Listening => mark("Listening"),
+            Self::NotListening => mark("Not listening"),
+            Self::HeldBack => mark("Held back"),
+            Self::MicOff => mark("Mic off"),
+            Self::WaitingForApp => mark("Waiting for voice mode"),
+            Self::Offline => mark("Not connected"),
         }
     }
 
     /// `in_view`: the app is on screen inside its block, so the next step is there.
     pub fn text_for(self, in_view: bool) -> &'static str {
         match self {
-            Self::WaitingForApp if in_view => "Turn on voice mode",
+            Self::WaitingForApp if in_view => mark("Turn on voice mode"),
             _ => self.text(),
         }
     }

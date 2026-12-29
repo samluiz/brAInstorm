@@ -1,8 +1,13 @@
 //! The three steps of a first run, said quietly above the room until they are done.
 use super::state::Scene;
+use crate::i18n::{bind, mark, tr};
 use gtk::prelude::*;
 
-const STEPS: [&str; 3] = ["Open app", "Turn on voice mode", "Just talk"];
+const STEPS: [&str; 3] = [
+    mark("Open app"),
+    mark("Turn on voice mode"),
+    mark("Just talk"),
+];
 
 pub struct Onboarding {
     pub root: gtk::Box,
@@ -43,16 +48,22 @@ impl Onboarding {
             let step = gtk::Box::new(gtk::Orientation::Horizontal, 8);
             step.add_css_class("step");
             step.append(&number);
-            step.append(&gtk::Label::new(Some(STEPS[i])));
+            let name = gtk::Label::new(None);
+            bind(&name, move |l| l.set_label(tr(STEPS[i])));
+            step.append(&name);
             row.append(&step);
             (step, number)
         });
         let note = gtk::Label::builder()
-            .label("While brAInstorm is open it takes over the audio of these apps.")
             .css_classes(["note"])
             .wrap(true)
             .justify(gtk::Justification::Center)
             .build();
+        bind(&note, |l| {
+            l.set_label(tr(
+                "While brAInstorm is open it takes over the audio of these apps.",
+            ));
+        });
         let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
         root.add_css_class("onboarding");
         root.set_can_target(false);
@@ -80,12 +91,12 @@ impl Onboarding {
             }
         }
         let state = |i| match i {
-            i if i < current => "done",
-            i if i == current => "next",
-            _ => "later",
+            i if i < current => tr("done"),
+            i if i == current => tr("next"),
+            _ => tr("later"),
         };
         let spoken: Vec<String> = (0..3)
-            .map(|i| format!("{}: {}", STEPS[i], state(i)))
+            .map(|i| format!("{}: {}", tr(STEPS[i]), state(i)))
             .collect();
         self.root
             .update_property(&[gtk::accessible::Property::Label(&spoken.join(", "))]);

@@ -2,6 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+// Readers of Portuguese go to their page, unless they have chosen this one.
+if (document.documentElement.lang === 'en') {
+  let chosen = null;
+  try { chosen = localStorage.getItem('lang'); } catch { /* no storage */ }
+  if ((chosen || navigator.language.slice(0, 2).toLowerCase()) === 'pt') location.replace('pt/' + location.hash);
+}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>brAInstorm: talk out loud with Claude and ChatGPT at once</title>
 <meta name="description" content="A Linux app where you, Claude and ChatGPT talk out loud, hands-free. They hear you, hear each other, and stop when you speak.">
@@ -13,6 +21,10 @@
 <link rel="stylesheet" href="style.css">
 <link rel="canonical" href="https://brainstorm.samluiz.com/">
 <meta property="og:url" content="https://brainstorm.samluiz.com/">
+<link rel="alternate" hreflang="en" href="https://brainstorm.samluiz.com/">
+<link rel="alternate" hreflang="pt-BR" href="https://brainstorm.samluiz.com/pt/">
+<link rel="alternate" hreflang="x-default" href="https://brainstorm.samluiz.com/">
+<meta property="og:locale" content="en_US">
 <meta property="og:type" content="website">
 <meta property="og:title" content="brAInstorm: just talk. They stop.">
 <meta property="og:description" content="You, Claude and ChatGPT in one conversation, out loud and hands-free. A Linux desktop app.">
@@ -36,6 +48,7 @@
     <a href="#feel">How it feels</a>
     <a href="#hood">Under the hood</a>
     <a href="#get">Get it</a>
+    <a href="pt/" lang="pt-BR" hreflang="pt-BR" data-lang="pt">Português</a>
   </nav>
 </header>
 
@@ -241,6 +254,7 @@
       <div><dt>Distributions</dt><dd>Fedora 40+, Ubuntu 24.04+, Debian 13, Arch, openSUSE Tumbleweed</dd></div>
       <div><dt>Processor</dt><dd>x86_64</dd></div>
       <div><dt>Audio</dt><dd>PipeWire. A microphone and loudspeakers are enough.</dd></div>
+      <div><dt>Language</dt><dd>English and Brazilian Portuguese</dd></div>
       <div><dt>Bring your own</dt><dd>Claude Desktop and ChatGPT Desktop, with your own accounts and voice mode</dd></div>
     </dl>
   </div>

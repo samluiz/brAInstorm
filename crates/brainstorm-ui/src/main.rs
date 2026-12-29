@@ -2,6 +2,7 @@
 mod apps;
 mod canvas;
 mod daemon;
+mod i18n;
 mod layout;
 mod providers;
 mod session;

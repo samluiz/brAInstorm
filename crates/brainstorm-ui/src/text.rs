@@ -1,4 +1,5 @@
 //! What the pill says about the room.
+use crate::i18n::{all_of, fill, tr};
 use brainstorm_protocol::{Participant, Snapshot, Turn};
 
 fn name<'a>(snapshot: &'a Snapshot, id: &'a str) -> &'a str {
@@ -22,16 +23,16 @@ fn next_step(snapshot: &Snapshot, live: &[String]) -> Option<String> {
     };
     let closed = named(&|p| !p.output_captured && !p.mic_captured && !live.contains(&p.id));
     if !closed.is_empty() {
-        return Some(format!("Open {}", closed.join(" and ")));
+        return Some(fill(tr("Open {}"), &[&all_of(&closed)]));
     }
     let silent = named(&|p| !(p.output_captured && p.mic_captured));
-    (!silent.is_empty()).then(|| format!("Turn on voice mode in {}", silent.join(" and ")))
+    (!silent.is_empty()).then(|| fill(tr("Turn on voice mode in {}"), &[&all_of(&silent)]))
 }
 
 /// One short sentence saying who hears the user now, or what to do next.
 pub fn state_text(snapshot: &Snapshot, live: &[String]) -> String {
     if !snapshot.ready {
-        return "Preparing the audio…".into();
+        return tr("Preparing the audio…").into();
     }
     let idle = matches!(
         snapshot.turn,
@@ -45,19 +46,19 @@ pub fn state_text(snapshot: &Snapshot, live: &[String]) -> String {
         .iter()
         .any(|p| p.id == "user" && p.speaking);
     match &snapshot.turn {
-        Turn::User { target: Some(id) } => format!("Only {} can hear you", name(snapshot, id)),
-        Turn::User { target: None } => "Nobody can hear you".into(),
-        Turn::All { leader: None } => "They hear you, not each other".into(),
-        Turn::All { leader: Some(id) } => format!(
-            "{} is talking. They don't hear each other",
-            name(snapshot, id)
+        Turn::User { target: Some(id) } => fill(tr("Only {} can hear you"), &[name(snapshot, id)]),
+        Turn::User { target: None } => tr("Nobody can hear you").into(),
+        Turn::All { leader: None } => tr("They hear you, not each other").into(),
+        Turn::All { leader: Some(id) } => fill(
+            tr("{} is talking. They don't hear each other"),
+            &[name(snapshot, id)],
         ),
-        Turn::Conversation { started: false, .. } => "Say something to start".into(),
+        Turn::Conversation { started: false, .. } => tr("Say something to start").into(),
         Turn::Conversation {
             floor: Some(id), ..
-        } => format!("{} has the floor", name(snapshot, id)),
-        Turn::Conversation { floor: None, .. } if user_speaks => "Listening to you".into(),
-        Turn::Conversation { floor: None, .. } => "Everyone is listening".into(),
+        } => fill(tr("{} has the floor"), &[name(snapshot, id)]),
+        Turn::Conversation { floor: None, .. } if user_speaks => tr("Listening to you").into(),
+        Turn::Conversation { floor: None, .. } => tr("Everyone is listening").into(),
     }
 }
 
@@ -82,11 +83,13 @@ pub fn offer(snapshot: &Snapshot) -> Offer {
 
 /// The question asked before closing a window with apps inside.
 pub fn closing_question(apps: &[String]) -> String {
-    let verb = if apps.len() == 1 { "is" } else { "are" };
-    format!(
-        "{} {verb} open inside brAInstorm and will close too.",
-        apps.join(" and ")
-    )
+    let template = if apps.len() == 1 {
+        tr("{} is open inside brAInstorm and will close too.")
+    } else {
+        tr("{} are open inside brAInstorm and will close too.")
+    };
+    let names: Vec<&str> = apps.iter().map(String::as_str).collect();
+    fill(template, &[&all_of(&names)])
 }
 
 #[cfg(test)]
@@ -118,6 +121,18 @@ mod tests {
 
     fn text(turn: Turn) -> String {
         state_text(&snapshot(turn), &[])
+    }
+
+    #[test]
+    fn sentences_follow_the_language() {
+        crate::i18n::set_language("pt");
+        let mut s = snapshot(Turn::User { target: None });
+        for p in &mut s.participants[1..] {
+            p.mic_captured = false;
+        }
+        let said = state_text(&s, &[]);
+        crate::i18n::set_language("en");
+        assert_eq!(said, "Ligue o modo de voz em Claude e ChatGPT");
     }
 
     #[test]

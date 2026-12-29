@@ -2,6 +2,7 @@
 use super::panel::{Panel, Request};
 use super::state::{BlockState, Status};
 use super::wave::Wave;
+use crate::i18n::{bind, fill, tr};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
@@ -104,18 +105,22 @@ impl Block {
             .build();
         let name = label(&["name"]);
         let badge = gtk::Label::builder()
-            .label("Floor")
             .css_classes(["floor-badge"])
             .valign(gtk::Align::Center)
             .visible(false)
             .build();
         let keyboard = gtk::Image::builder()
             .icon_name("input-keyboard-symbolic")
-            .tooltip_text("This app has the keyboard. Click the background to take it back.")
             .css_classes(["keyboard"])
             .valign(gtk::Align::Center)
             .visible(false)
             .build();
+        bind(&badge, |b| b.set_label(tr("Floor")));
+        bind(&keyboard, |k| {
+            k.set_tooltip_text(Some(tr(
+                "This app has the keyboard. Click the background to take it back.",
+            )));
+        });
         let title = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         title.add_css_class("header");
         title.append(&name);
@@ -149,10 +154,9 @@ impl Block {
         let tools = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         let focus = tool("view-fullscreen-symbolic", Command::ToggleFocus);
         let collapse = tool("window-minimize-symbolic", Command::Collapse);
-        name_button(
-            &collapse,
-            "Collapse to a small block; the app keeps running",
-        );
+        bind(&collapse, |b| {
+            name_button(b, tr("Collapse to a small block; the app keeps running"));
+        });
         let menu = gtk::MenuButton::builder()
             .icon_name("view-more-symbolic")
             .valign(gtk::Align::Center)
@@ -160,7 +164,7 @@ impl Block {
             .build();
         let mut open_app = None;
         if state.is_ai {
-            let open = gtk::Button::with_label(Request::Open.label());
+            let open = gtk::Button::with_label(tr(Request::Open.label()));
             open.set_hexpand(true);
             open.add_css_class("open");
             actions.append(&open);
@@ -195,7 +199,12 @@ impl Block {
             .can_target(false)
             .build();
         starting.append(&spinner);
-        starting.append(&gtk::Label::new(Some(&format!("Starting {}…", state.name))));
+        let starting_text = gtk::Label::new(None);
+        let app_name = state.name.clone();
+        bind(&starting_text, move |l| {
+            l.set_label(&fill(tr("Starting {}…"), &[&app_name]));
+        });
+        starting.append(&starting_text);
         app_area.add_overlay(&starting);
         let card = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -212,10 +221,10 @@ impl Block {
             .halign(gtk::Align::End)
             .width_request(12)
             .height_request(12)
-            .tooltip_text("Drag to resize")
             .css_classes(["grip"])
             .visible(false)
             .build();
+        bind(&grip, |g| g.set_tooltip_text(Some(tr("Drag to resize"))));
         grip.set_cursor(gdk::Cursor::from_name("nwse-resize", None).as_ref());
         root.append(&grip);
 
@@ -315,11 +324,12 @@ impl Block {
             });
 
         let status = match s.status {
-            Status::Listening if !s.is_ai => "Mic on",
-            Status::WaitingForApp if s.show_open_app && !panel.live => "Not open yet",
-            _ => s.status.text_for(panel.live && panel.shown),
+            Status::Listening if !s.is_ai => tr("Mic on"),
+            Status::WaitingForApp if s.show_open_app && !panel.live => tr("Not open yet"),
+            _ => tr(s.status.text_for(panel.live && panel.shown)),
         };
-        self.name.set_label(&s.name);
+        let name = tr(&s.name);
+        self.name.set_label(name);
         self.badge.set_visible(s.has_turn);
         self.status.set_label(status);
         for (class, on) in [
@@ -336,11 +346,11 @@ impl Block {
                 self.root.remove_css_class(class);
             }
         }
-        let turn = if s.has_turn { ", has the turn" } else { "" };
+        let turn = if s.has_turn { tr(", has the turn") } else { "" };
         self.root
-            .update_property(&[Property::Label(&format!("{}, {status}{turn}", s.name))]);
+            .update_property(&[Property::Label(&format!("{name}, {status}{turn}"))]);
         self.wave
-            .update_property(&[Property::Label(&format!("Voice level of {}", s.name))]);
+            .update_property(&[Property::Label(&fill(tr("Voice level of {}"), &[name]))]);
         self.talk.set_enabled(s.can_give_turn);
         if let Some(b) = &self.open_app {
             let collapsed = panel.live && shape.collapsed;
@@ -355,10 +365,13 @@ impl Block {
             }
             let (text, spoken) = if collapsed {
                 b.add_css_class("shows");
-                ("Show app", format!("Show the {} app", s.name))
+                (tr("Show app"), fill(tr("Show the {} app"), &[name]))
             } else {
                 b.remove_css_class("shows");
-                (Request::Open.label(), format!("Open the {} app", s.name))
+                (
+                    tr(Request::Open.label()),
+                    fill(tr("Open the {} app"), &[name]),
+                )
             };
             b.set_label(text);
             b.update_property(&[Property::Label(&spoken)]);
@@ -374,12 +387,12 @@ impl Block {
             name_button(
                 &self.focus,
                 &if shape.focused {
-                    "Back to the room".to_string()
+                    tr("Back to the room").to_string()
                 } else {
-                    format!("Focus on {}", s.name)
+                    fill(tr("Focus on {}"), &[name])
                 },
             );
-            let label = format!("{} menu", s.name);
+            let label = fill(tr("{} menu"), &[name]);
             self.menu.set_tooltip_text(Some(&label));
             self.menu.update_property(&[Property::Label(&label)]);
             self.fill_menu(&s.name, panel, shape);
@@ -474,7 +487,8 @@ impl Block {
             .build();
         container.append(&text);
         for &request in &notice.actions {
-            let button = gtk::Button::with_label(request.label());
+            let button = gtk::Button::new();
+            bind(&button, move |b| b.set_label(tr(request.label())));
             if request == Request::Dismiss {
                 button.add_css_class("flat");
             }
@@ -491,32 +505,35 @@ impl Block {
     fn fill_menu(&self, name: &str, panel: &Panel, shape: Shape) {
         let menu = gio::Menu::new();
         let talk = gio::Menu::new();
-        talk.append(Some(&format!("Talk only to {name}")), Some("block.talk"));
+        talk.append(
+            Some(&fill(tr("Talk only to {}"), &[name])),
+            Some("block.talk"),
+        );
         menu.append_section(None, &talk);
         let app = gio::Menu::new();
         if panel.live {
             if shape.collapsed {
-                app.append(Some("Show app"), Some("block.show"));
+                app.append(Some(tr("Show app")), Some("block.show"));
             } else {
                 let focus = if shape.focused {
-                    "Back to the room"
+                    tr("Back to the room")
                 } else {
-                    "Focus on this app"
+                    tr("Focus on this app")
                 };
                 app.append(Some(focus), Some("block.focus"));
-                app.append(Some("Collapse"), Some("block.collapse"));
+                app.append(Some(tr("Collapse")), Some("block.collapse"));
             }
-            app.append(Some("Restart app"), Some("block.restart"));
-            app.append(Some("Close app"), Some("block.close"));
+            app.append(Some(tr("Restart app")), Some("block.restart"));
+            app.append(Some(tr("Close app")), Some("block.close"));
         } else {
-            app.append(Some("Open app here"), Some("block.open"));
+            app.append(Some(tr("Open app here")), Some("block.open"));
         }
         menu.append_section(None, &app);
         let window = gio::Menu::new();
         let text = if panel.live {
-            "Move to its own window"
+            tr("Move to its own window")
         } else {
-            "Open in its own window"
+            tr("Open in its own window")
         };
         window.append(Some(text), Some("block.own-window"));
         menu.append_section(None, &window);

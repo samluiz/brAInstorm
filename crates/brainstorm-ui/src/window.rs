@@ -1,6 +1,7 @@
 //! The only window.
 use crate::apps::{Apps, Embedded, Host};
 use crate::canvas::{Canvas, Layout, Request, brand};
+use crate::i18n::{self, bind, fill, mark, tr};
 use crate::providers::{self, PROVIDERS};
 use crate::session::{Event, Session};
 use crate::shortcuts::{self, Status};
@@ -19,11 +20,11 @@ const APPS_DEADLINE: Duration = Duration::from_secs(7);
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 /// Keys that work while this window is focused: action, key, description.
 const LOCAL_KEYS: [(&str, &str, &str); 5] = [
-    ("win.turn::claude", "F1", "Talk only to Claude"),
-    ("win.turn::gpt", "F2", "Talk only to ChatGPT"),
-    ("win.all", "F3", "Talk to everyone, separately"),
-    ("win.conversation", "F4", "Start the conversation"),
-    ("win.stop", "Escape", "Stop: nobody hears you"),
+    ("win.turn::claude", "F1", mark("Talk only to Claude")),
+    ("win.turn::gpt", "F2", mark("Talk only to ChatGPT")),
+    ("win.all", "F3", mark("Talk to everyone, separately")),
+    ("win.conversation", "F4", mark("Start the conversation")),
+    ("win.stop", "Escape", mark("Stop: nobody hears you")),
 ];
 /// The same keys in the corner of the room: action, target, key, name, description.
 const CORNER_KEYS: [(&str, Option<&str>, &str, &str, &str); 5] = [
@@ -31,31 +32,37 @@ const CORNER_KEYS: [(&str, Option<&str>, &str, &str, &str); 5] = [
         "win.turn",
         Some("claude"),
         "F1",
-        "Only Claude",
-        "Talk only to Claude",
+        mark("Only Claude"),
+        mark("Talk only to Claude"),
     ),
     (
         "win.turn",
         Some("gpt"),
         "F2",
-        "Only ChatGPT",
-        "Talk only to ChatGPT",
+        mark("Only ChatGPT"),
+        mark("Talk only to ChatGPT"),
     ),
     (
         "win.all",
         None,
         "F3",
-        "Separately",
-        "Talk to everyone without them hearing each other",
+        mark("Separately"),
+        mark("Talk to everyone without them hearing each other"),
     ),
     (
         "win.conversation",
         None,
         "F4",
-        "Conversation",
-        "Hands-free: everyone hears everyone",
+        mark("Conversation"),
+        mark("Hands-free: everyone hears everyone"),
     ),
-    ("win.stop", None, "Esc", "Stop", "Nobody hears you"),
+    (
+        "win.stop",
+        None,
+        "Esc",
+        mark("Stop"),
+        mark("Nobody hears you"),
+    ),
 ];
 /// Keys for the room itself: action, keys, description.
 const VIEW_KEYS: [(&str, &[&str], &str, &str); 3] = [
@@ -63,19 +70,19 @@ const VIEW_KEYS: [(&str, &[&str], &str, &str); 3] = [
         "win.zoom-in",
         &["<Control>plus", "<Control>equal", "<Control>KP_Add"],
         "Ctrl++",
-        "Zoom in",
+        mark("Zoom in"),
     ),
     (
         "win.zoom-out",
         &["<Control>minus", "<Control>KP_Subtract"],
         "Ctrl+−",
-        "Zoom out",
+        mark("Zoom out"),
     ),
     (
         "win.zoom-actual",
         &["<Control>0", "<Control>KP_0"],
         "Ctrl+0",
-        "Actual size",
+        mark("Actual size"),
     ),
 ];
 /// Height of the wordmark in the header, in application pixels.
@@ -121,6 +128,7 @@ pub fn open(app: &adw::Application, args: Args) {
     if let Err(e) = layout::migrate(&old, &layout::config_dir()) {
         eprintln!("brainstorm-ui: could not bring the old settings over: {e}");
     }
+    i18n::set_language(layout::language(&layout::config_dir()));
     let ui = build(app);
 
     let weak = Rc::downgrade(&ui);
@@ -175,6 +183,45 @@ pub fn open(app: &adw::Application, args: Args) {
     session.connect();
 }
 
+fn main_menu() -> gio::Menu {
+    let menu = gio::Menu::new();
+    let talk = gio::Menu::new();
+    for provider in PROVIDERS {
+        let item = gio::MenuItem::new(Some(&fill(tr("Talk only to {}"), &[provider.name])), None);
+        item.set_action_and_target_value(Some("win.turn"), Some(&provider.id.to_variant()));
+        talk.append_item(&item);
+    }
+    talk.append(
+        Some(tr("Talk to everyone without them hearing each other")),
+        Some("win.all"),
+    );
+    talk.append(Some(tr("Start the conversation")), Some("win.conversation"));
+    let stop = gio::MenuItem::new(Some(tr("Stop")), Some("win.stop"));
+    // Escape is not an accelerator of ours (see `add_actions`), so the menu is told.
+    stop.set_attribute_value("accel", Some(&"Escape".to_variant()));
+    talk.append_item(&stop);
+    menu.append_section(None, &talk);
+    let view_menu = gio::Menu::new();
+    view_menu.append(Some(tr("Fit view")), Some("win.fit"));
+    for (action, _, _, description) in VIEW_KEYS {
+        view_menu.append(Some(tr(description)), Some(action));
+    }
+    view_menu.append(Some(tr("Rearrange blocks")), Some("win.rearrange"));
+    let rest = gio::Menu::new();
+    rest.append_submenu(Some(tr("View")), &view_menu);
+    let languages = gio::Menu::new();
+    for (code, name) in i18n::LANGUAGES {
+        let item = gio::MenuItem::new(Some(name), None);
+        item.set_action_and_target_value(Some("win.language"), Some(&code.to_variant()));
+        languages.append_item(&item);
+    }
+    rest.append_submenu(Some(tr("Language")), &languages);
+    rest.append(Some(tr("Keyboard shortcuts")), Some("win.shortcuts"));
+    rest.append(Some(tr("About brAInstorm")), Some("win.about"));
+    menu.append_section(None, &rest);
+    menu
+}
+
 fn build(app: &adw::Application) -> Rc<Ui> {
     let window = adw::ApplicationWindow::builder()
         .application(app)
@@ -191,47 +238,14 @@ fn build(app: &adw::Application) -> Rc<Ui> {
     header.pack_start(&wordmark());
     // The wordmark stands for the title.
     header.set_title_widget(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
-    let menu = gio::Menu::new();
-    let talk = gio::Menu::new();
-    for provider in PROVIDERS {
-        let item = gio::MenuItem::new(Some(&format!("Talk only to {}", provider.name)), None);
-        item.set_action_and_target_value(Some("win.turn"), Some(&provider.id.to_variant()));
-        talk.append_item(&item);
-    }
-    talk.append(
-        Some("Talk to everyone without them hearing each other"),
-        Some("win.all"),
-    );
-    talk.append(Some("Start the conversation"), Some("win.conversation"));
-    let stop = gio::MenuItem::new(Some("Stop"), Some("win.stop"));
-    // Escape is not an accelerator of ours (see `add_actions`), so the menu is told.
-    stop.set_attribute_value("accel", Some(&"Escape".to_variant()));
-    talk.append_item(&stop);
-    menu.append_section(None, &talk);
-    let view_menu = gio::Menu::new();
-    view_menu.append(Some("Fit view"), Some("win.fit"));
-    for (action, _, _, description) in VIEW_KEYS {
-        view_menu.append(Some(description), Some(action));
-    }
-    view_menu.append(Some("Rearrange blocks"), Some("win.rearrange"));
-    let rest = gio::Menu::new();
-    rest.append_submenu(Some("View"), &view_menu);
-    let languages = gio::Menu::new();
-    for (code, name) in [("en", "English"), ("pt", "Portuguese")] {
-        let item = gio::MenuItem::new(Some(name), None);
-        item.set_action_and_target_value(Some("win.language"), Some(&code.to_variant()));
-        languages.append_item(&item);
-    }
-    rest.append_submenu(Some("Announcement language"), &languages);
-    rest.append(Some("Keyboard shortcuts"), Some("win.shortcuts"));
-    rest.append(Some("About brAInstorm"), Some("win.about"));
-    menu.append_section(None, &rest);
     let menu_button = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
-        .menu_model(&menu)
         .primary(true)
-        .tooltip_text("Main menu")
         .build();
+    bind(&menu_button, |b| {
+        b.set_menu_model(Some(&main_menu()));
+        b.set_tooltip_text(Some(tr("Main menu")));
+    });
     header.pack_end(&menu_button);
 
     let spinner = gtk::Spinner::builder()
@@ -241,7 +255,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         .halign(gtk::Align::Center)
         .build();
     let connecting = adw::StatusPage::builder()
-        .title("Connecting to the engine…")
+        .title(tr("Connecting to the engine…"))
         .child(&spinner)
         .build();
 
@@ -253,11 +267,11 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         .css_classes(["monospace", "card", "failure-detail"])
         .build();
     let retry = gtk::Button::builder()
-        .label("Try again")
         .action_name("win.retry")
         .halign(gtk::Align::Center)
         .css_classes(["pill", "suggested-action"])
         .build();
+    bind(&retry, |b| b.set_label(tr("Try again")));
     let failure = gtk::Box::new(gtk::Orientation::Vertical, 18);
     failure.append(&retry);
     failure.append(&detail);
@@ -266,10 +280,9 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         .css_classes(["compact"])
         .build();
 
-    let lost = adw::Banner::builder()
-        .button_label("Try again")
-        .action_name("win.retry")
-        .build();
+    let lost = adw::Banner::builder().action_name("win.retry").build();
+
+    bind(&lost, |b| b.set_button_label(Some(tr("Try again"))));
 
     let dir = layout::config_dir();
     let canvas = Canvas::new(layout::load(&dir));
@@ -368,11 +381,11 @@ fn wordmark() -> gtk::Picture {
 /// The pill's button offers to start, the one primary action, or to stop, or is not there.
 fn set_button(button: &gtk::Button, sentence: &gtk::Label, offer: text::Offer) {
     let (label, action, tip) = match offer {
-        text::Offer::Stop => ("Stop", "win.stop", "Nobody hears you (Escape)"),
+        text::Offer::Stop => (tr("Stop"), "win.stop", tr("Nobody hears you (Escape)")),
         _ => (
-            "Start",
+            tr("Start"),
             "win.conversation",
-            "Hands-free: everyone hears everyone, and you can cut in by talking (F4)",
+            tr("Hands-free: everyone hears everyone, and you can cut in by talking (F4)"),
         ),
     };
     button.set_label(label);
@@ -402,12 +415,13 @@ fn corner_keys(named: bool) -> gtk::Box {
             .build();
         inside.append(&cap);
         if named {
-            inside.append(&gtk::Label::new(Some(name)));
+            let label = gtk::Label::new(None);
+            bind(&label, move |l| l.set_label(tr(name)));
+            inside.append(&label);
         }
         let button = gtk::Button::builder()
             .child(&inside)
             .action_name(action)
-            .tooltip_text(format!("{description} ({key})"))
             // A click must not take the keyboard from an app.
             .focus_on_click(false)
             .css_classes(["flat"])
@@ -415,7 +429,11 @@ fn corner_keys(named: bool) -> gtk::Box {
         if let Some(target) = target {
             button.set_action_target_value(Some(&target.to_variant()));
         }
-        button.update_property(&[gtk::accessible::Property::Label(description)]);
+        bind(&button, move |b| {
+            let description = tr(description);
+            b.set_tooltip_text(Some(&format!("{description} ({key})")));
+            b.update_property(&[gtk::accessible::Property::Label(description)]);
+        });
         row.append(&button);
     }
     row
@@ -452,10 +470,10 @@ impl Ui {
             return;
         }
         let dialog = adw::AlertDialog::new(
-            Some("Close brAInstorm?"),
+            Some(tr("Close brAInstorm?")),
             Some(&text::closing_question(&running)),
         );
-        dialog.add_responses(&[("cancel", "Cancel"), ("close", "Close")]);
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("close", tr("Close"))]);
         dialog.set_response_appearance("close", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
@@ -478,7 +496,7 @@ impl Ui {
             return;
         }
         self.save_layout();
-        self.say("Closing: returning the apps to their normal audio…");
+        self.say(tr("Closing: returning the apps to their normal audio…"));
         self.set_room_enabled(false);
         let (window, session) = (self.window.clone(), session.clone());
         let stop = Rc::new(Cell::new(Some(move || {
@@ -503,15 +521,15 @@ impl Ui {
         }
         match event {
             Event::Connecting => {
-                self.connecting.set_title("Connecting to the engine…");
-                self.offline("Connecting…", "connecting");
+                self.connecting.set_title(tr("Connecting to the engine…"));
+                self.offline(tr("Connecting…"), "connecting");
             }
             Event::Snapshot(snapshot) => {
                 self.canvas.set_snapshot(Some(&snapshot));
                 self.last.replace(Some(snapshot.clone()));
                 self.describe();
                 self.lost.set_revealed(false);
-                self.connecting.set_title("Preparing the audio…");
+                self.connecting.set_title(tr("Preparing the audio…"));
                 // Apps inside the room stay in sight whatever happens to the audio.
                 let apps = !self.apps.running().is_empty();
                 self.stack
@@ -523,9 +541,10 @@ impl Ui {
                 self.set_room_enabled(snapshot.ready);
             }
             Event::Failed { title, detail } => {
+                let title = tr(title);
                 self.failed.set_title(title);
                 self.detail.set_text(&detail);
-                self.offline("Not connected", "failed");
+                self.offline(tr("Not connected"), "failed");
                 if !self.apps.running().is_empty() {
                     self.lost.set_title(title);
                     self.lost.set_revealed(true);
@@ -571,7 +590,7 @@ impl Ui {
         };
         let mut said = text::state_text(snapshot, &self.live.borrow());
         if !snapshot.echo_cancel {
-            said.push_str(" · echo cancellation is off");
+            said.push_str(tr(" · echo cancellation is off"));
         }
         self.say(&said);
         set_button(&self.button, &self.sentence, text::offer(snapshot));
@@ -584,7 +603,10 @@ impl Ui {
 
     fn show_sentence(&self) {
         let text = match &*self.typing_in.borrow() {
-            Some(name) => format!("Keys go to {name}. Click the background to take them back."),
+            Some(name) => fill(
+                tr("Keys go to {}. Click the background to take them back."),
+                &[name],
+            ),
             None => self.said.borrow().clone(),
         };
         // Snapshots come many times a second; leave an unchanged sentence alone.
@@ -756,11 +778,17 @@ fn add_actions(app: &adw::Application, ui: &Rc<Ui>, session: &Rc<Session>) {
         &chosen.to_variant(),
     );
     let speaker = s.clone();
+    let weak = Rc::downgrade(ui);
     language.connect_activate(move |action, value| {
         let Some(code) = value.and_then(|v| v.str()) else {
             return;
         };
         action.set_state(&code.to_variant());
+        i18n::set_language(code);
+        if let Some(ui) = weak.upgrade() {
+            ui.describe();
+            ui.show_sentence();
+        }
         if let Err(e) = layout::save_language(&layout::config_dir(), code) {
             eprintln!("brainstorm-ui: could not remember the language: {e}");
         }
@@ -853,29 +881,25 @@ fn show_shortcuts(ui: &Ui) {
     };
     let page = adw::PreferencesPage::new();
     let local = adw::PreferencesGroup::builder()
-        .title("In this window")
-        .description(
-            "While an app inside a block has the keyboard, every key goes to it, these \
-             included. Click the background to take the keyboard back. The shortcuts \
-             that work from any window keep working.",
-        )
+        .title(tr("In this window"))
+        .description(tr("While an app inside a block has the keyboard, every key goes to it, these included. Click the background to take the keyboard back. The shortcuts that work from any window keep working."))
         .build();
     for (_, key, description) in LOCAL_KEYS {
-        local.add(&row(description, key));
+        local.add(&row(tr(description), key));
     }
     for (_, _, key, description) in VIEW_KEYS {
-        local.add(&row(description, key));
+        local.add(&row(tr(description), key));
     }
     let global = adw::PreferencesGroup::builder()
-        .title("From any window")
+        .title(tr("From any window"))
         .build();
     match &*ui.shortcuts.borrow() {
         Status::Pending => {
-            global.set_description(Some("Waiting for the desktop to allow them."));
+            global.set_description(Some(tr("Waiting for the desktop to allow them.")));
         }
         Status::Active(shortcuts) => {
             for (description, trigger) in shortcuts {
-                global.add(&row(description, trigger));
+                global.add(&row(tr(description), tr(trigger)));
             }
         }
         Status::Unavailable(reason) => {
@@ -885,7 +909,7 @@ fn show_shortcuts(ui: &Ui) {
     page.add(&local);
     page.add(&global);
     let dialog = adw::PreferencesDialog::builder()
-        .title("Keyboard shortcuts")
+        .title(tr("Keyboard shortcuts"))
         .build();
     dialog.add(&page);
     dialog.present(Some(&ui.window));
@@ -896,11 +920,7 @@ fn show_about(ui: &Ui) {
         .application_name(APP_NAME)
         .application_icon(APP_ID)
         .version(env!("CARGO_PKG_VERSION"))
-        .comments(
-            "Talk out loud with Claude and ChatGPT, and let them hear each other.\n\n\
-             brAInstorm is independent: it is not affiliated with or endorsed by Anthropic \
-             or OpenAI. Claude is a trademark of Anthropic and ChatGPT of OpenAI.",
-        )
+        .comments(tr("Talk out loud with Claude and ChatGPT, and let them hear each other.\n\nbrAInstorm is independent: it is not affiliated with or endorsed by Anthropic or OpenAI. Claude is a trademark of Anthropic and ChatGPT of OpenAI."))
         .build()
         .present(Some(&ui.window));
 }

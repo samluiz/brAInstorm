@@ -10,8 +10,24 @@
   shot.addEventListener('error', drop);
   if (shot.complete && !shot.naturalWidth && shot.loading !== 'lazy') drop();
 
-  const NAMES = { you: 'You', claude: 'Claude', gpt: 'ChatGPT' };
-  const SCRIPTS = [
+  // The page is in English or, under pt/, in Portuguese. Remember which one was picked.
+  const PT = document.documentElement.lang !== 'en';
+  for (const a of $$('[data-lang]')) a.addEventListener('click', () => {
+    try { localStorage.setItem('lang', a.dataset.lang); } catch { /* no storage */ }
+  });
+  const T = PT ? {
+    you: 'Você', open: 'ninguém', speaking: 'falando', listening: 'ouvindo', stopped: 'parou', cut: 'você interrompeu',
+    hears: n => `Antes, o ${n} ouve`, cue: { claude: 'O Claude diz:', gpt: 'O GPT diz:' },
+    turn: 'Sua vez, se quiser. Senão, eles continuam.', answer: 'Agora eles respondem a você.', again: 'Aperte Falar para interromper de novo.',
+    whenever: 'Interrompa quando quiser.', play: 'Continuar', pause: 'Pausar', next: 'Próxima fala',
+  } : {
+    you: 'You', open: 'open', speaking: 'speaking', listening: 'listening', stopped: 'stopped', cut: 'you cut in',
+    hears: n => `${n} first hears`, cue: { claude: 'From Claude:', gpt: 'From GPT:' },
+    turn: 'Your turn, if you like. Otherwise they carry on.', answer: 'They answer you now.', again: 'Press Talk to cut in again.',
+    whenever: 'Cut in whenever you like.', play: 'Play', pause: 'Pause', next: 'Next line',
+  };
+  const NAMES = { you: T.you, claude: 'Claude', gpt: 'ChatGPT' };
+  const ENGLISH = [
     { lines: [
         ['you', 'Quick one. Is a hot dog a sandwich?'],
         ['claude', "Structurally, I'd say yes. Bread, filling, bread. The hinge is a technicality."],
@@ -49,6 +65,46 @@
         [['you', 'Slower. One thing at a time.'], ['gpt', 'One thing: shuffle the tests.'], ['claude', 'And when it fails, tell us which test ran just before.']],
       ] },
   ];
+
+  const PORTUGUESE = [
+    { lines: [
+        ['you', 'Uma rápida: cachorro-quente é sanduíche?'],
+        ['claude', 'Estruturalmente, eu diria que sim. Pão, recheio, pão. A dobradiça é um detalhe técnico.'],
+        ['gpt', 'A dobradiça é a questão toda. Por essa lógica, um taco é um sanduíche com ambições.'],
+        ['claude', 'Convivo bem com isso. Já no calzone eu teria que traçar um limite.'],
+        ['gpt', 'Ah, agora temos limites? Então me explica o ravióli, que é só um calzone bem pequeno, e aproveita e explica o pastel, a empanada, a coxinha e qualquer burrito dobrado com convicção.'],
+        ['claude', 'Se ravióli é sanduíche, então ravióli na sopa é um sanduíche de molho, e eu não estou disposto a reclassificar a sopa toda vez que alguém põe massa nela.'],
+      ],
+      cuts: [
+        [['you', 'Chega. Eu só queria almoçar.'], ['claude', 'Justo. Come o cachorro-quente. A discussão fica para depois.'], ['gpt', 'Apoiado. E registre-se: é a primeira coisa em que concordamos.']],
+        [['you', 'Purê muda alguma coisa?'], ['gpt', 'Juridicamente, não. Emocionalmente, muito.'], ['claude', 'Quero deixar registrado que agora estamos julgando purê.']],
+      ] },
+    { lines: [
+        ['you', 'Vou adotar uma gata hoje à noite. Me ajudem com o nome.'],
+        ['claude', 'Que delícia. Como ela é? O nome tem que combinar com o bicho.'],
+        ['gpt', 'Ou pula isso e pensa grande. Proponho Almirante Biscoito.'],
+        ['claude', 'Almirante Biscoito é forte. Mas exige uma gata com perfil de liderança.'],
+        ['gpt', 'Toda gata tem perfil de liderança. Nenhuma tem seguidores. O que me leva à segunda candidata, e depois a mais onze, começando por Presidenta Farofa e chegando a uma defesa surpreendentemente comovente de Paçoca.'],
+        ['claude', 'Antes das outras doze, que tal conhecer a gata primeiro, ver onde ela gosta de dormir e só então montar uma lista que combine com quem ela é?'],
+      ],
+      cuts: [
+        [['you', 'Ela é minúscula e já subiu na cortina.'], ['gpt', 'Então é Almirante. Ela já tomou o terreno alto.'], ['claude', 'Retiro minhas objeções. E talvez seja bom tirar a cortina.']],
+        [['you', 'Vai se chamar Cláudio.'], ['claude', 'Cláudio. Inesperado e, sinceramente, perfeito.'], ['gpt', 'Almirante Cláudio. Da patente eu não abro mão.']],
+      ] },
+    { lines: [
+        ['you', 'Meu teste passa sozinho e falha junto com os outros. Valendo.'],
+        ['claude', 'Isso cheira a estado compartilhado. Algum teste anterior deixou algo para trás.'],
+        ['gpt', 'Ou é a ordem. Embaralha os testes e vê se a falha muda de lugar.'],
+        ['claude', 'Boa. Se mudar, ele depende de um vizinho, e aí dá para ir cortando pela metade.'],
+        ['gpt', 'Enquanto isso, confere relógio global, arquivo temporário, porta ocupada, variável de ambiente, cache quente, fuso horário, idioma do sistema, thread perdida, horário de verão e a fase da lua.'],
+        ['claude', 'Eu deixaria a lua mais para o fim da lista, embora exista uma longa e honrada história de bugs que só apareciam em certas datas.'],
+      ],
+      cuts: [
+        [['you', 'Era uma global. Fui eu que mexi.'], ['claude', 'Acontece com todo mundo. Restaura no teardown e pronto.'], ['gpt', 'Vou riscar a lua da lista.']],
+        [['you', 'Mais devagar. Uma coisa de cada vez.'], ['gpt', 'Uma coisa: embaralha os testes.'], ['claude', 'E quando falhar, conta qual teste rodou logo antes.']],
+      ] },
+  ];
+  const SCRIPTS = PT ? PORTUGUESE : ENGLISH;
 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const demo = $('#demo'), stage = $('#stage'), svg = $('#arrows'), caps = $('#captions');
@@ -115,14 +171,14 @@
     for (const w in nodes) {
       const n = nodes[w];
       n.el.classList.toggle('speaking', w === who);
-      n.state.textContent = w === who ? 'speaking' : 'listening';
+      n.state.textContent = w === who ? T.speaking : T.listening;
       if (w !== who) n.bars.forEach(b => b.style.transform = '');
     }
-    floorEl.textContent = who ? NAMES[who] : 'open';
+    floorEl.textContent = who ? NAMES[who] : T.open;
     drawArrows();
     if (who === 'claude' || who === 'gpt') {
       const other = who === 'claude' ? 'ChatGPT' : 'Claude';
-      cueEl.innerHTML = `<small>${other} first hears</small>“From ${who === 'gpt' ? 'GPT' : NAMES[who]}:”`;
+      cueEl.innerHTML = `<small>${T.hears(other)}</small>“${T.cue[who]}”`;
       cueEl.style.setProperty('--voice', `var(--${who === 'claude' ? 'coral' : 'mint'})`);
       cueEl.classList.add('show');
     } else cueEl.classList.remove('show');
@@ -154,7 +210,7 @@
     setSpeaker(null);
     wait = 650;
     if (!queue.length) {
-      hint.textContent = 'Your turn, if you like. Otherwise they carry on.';
+      hint.textContent = T.turn;
       wait = 3600;
     }
   }
@@ -173,13 +229,13 @@
       s.textContent = ' ' + rest;
       const tag = document.createElement('span');
       tag.className = 'cut-tag';
-      tag.textContent = 'you cut in';
+      tag.textContent = T.cut;
       line.p.append(s, ' ', tag);
     }
     const n = nodes[line.who];
     line = null;
     setSpeaker(null);
-    n.state.textContent = 'stopped';
+    n.state.textContent = T.stopped;
   }
 
   function cutIn() {
@@ -187,7 +243,7 @@
     spoken = true;
     const set = SCRIPTS[script].cuts[cutCount[script]++ % SCRIPTS[script].cuts.length];
     queue = set.slice();
-    hint.textContent = 'They answer you now.';
+    hint.textContent = T.answer;
     if (reduce.matches) {
       // no motion: show the cut and the whole exchange at once
       if (speaker && speaker !== 'you' && caps.lastElementChild) {
@@ -201,14 +257,14 @@
       announce.textContent = queue.map(([who, text]) => { addCaption(who, text); return `${NAMES[who]}: ${text}`; }).join(' ');
       queue = [];
       still(set[set.length - 1][0]);
-      hint.textContent = 'Press Talk to cut in again.';
+      hint.textContent = T.again;
       return;
     }
     if (line) {
       // As in the app: about 150 ms of your voice before theirs stops.
       pending = 150;
       nodes.you.el.classList.add('speaking');
-      nodes.you.state.textContent = 'speaking';
+      nodes.you.state.textContent = T.speaking;
     } else wait = 0;
     if (paused) setPaused(false); else run();
   }
@@ -249,7 +305,7 @@
   function setPaused(p) {
     paused = p;
     demo.classList.toggle('paused', p);
-    pauseBtn.textContent = p ? 'Play' : 'Pause';
+    pauseBtn.textContent = p ? T.play : T.pause;
     if (p) halt(); else run();
   }
 
@@ -265,7 +321,7 @@
     line = null; pending = 0; wait = byUser ? 200 : 500;
     caps.textContent = '';
     setSpeaker(null);
-    hint.textContent = 'Cut in whenever you like.';
+    hint.textContent = T.whenever;
     $$('[data-script]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.script === i)));
     if (reduce.matches) {
       for (let k = 0; k < 3; k++) addCaption(...queue.shift());
@@ -298,7 +354,7 @@
 
   function mode() {
     halt();
-    pauseBtn.textContent = reduce.matches ? 'Next line' : paused ? 'Play' : 'Pause';
+    pauseBtn.textContent = reduce.matches ? T.next : paused ? T.play : T.pause;
     choose(script, false);
   }
   reduce.addEventListener('change', mode);

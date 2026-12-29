@@ -1,4 +1,5 @@
 //! The closed list of apps the engine knows, opened through their desktop files.
+use crate::i18n::{fill, tr};
 use brainstorm_embed::AppCommand;
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
@@ -38,7 +39,7 @@ fn provider(id: &str) -> Result<&'static Provider, String> {
     PROVIDERS
         .iter()
         .find(|p| p.id == id)
-        .ok_or_else(|| format!("Unknown provider: {id}"))
+        .ok_or_else(|| fill(tr("Unknown provider: {}"), &[id]))
 }
 
 pub fn name(id: &str) -> &str {
@@ -62,8 +63,12 @@ pub fn open(id: &str, context: &gio::AppLaunchContext) -> Result<(), String> {
             None => context.unsetenv(name),
         }
     }
-    app.launch(&[], Some(context))
-        .map_err(|e| format!("Could not open {}: {e}", provider.name))
+    app.launch(&[], Some(context)).map_err(|e| {
+        fill(
+            tr("Could not open {}: {}"),
+            &[provider.name, &e.to_string()],
+        )
+    })
 }
 
 /// What to run to have the app inside a block. The error is a message ready to show.
@@ -71,10 +76,12 @@ pub fn command(id: &str) -> Result<AppCommand, String> {
     let provider = provider(id)?;
     let app = desktop_app(provider)?;
     let line = app.commandline().ok_or_else(|| missing(provider))?;
-    let argv = line
-        .to_str()
-        .and_then(parse_exec)
-        .ok_or_else(|| format!("The command in {} is not valid", provider.desktop_file))?;
+    let argv = line.to_str().and_then(parse_exec).ok_or_else(|| {
+        fill(
+            tr("The command in {} is not valid"),
+            &[provider.desktop_file],
+        )
+    })?;
     Ok(AppCommand {
         argv: argv.into_iter().map(OsString::from).collect(),
         env: environment_changes(std::env::vars_os()),
@@ -163,9 +170,9 @@ fn holds_profile(profile: &Path, proc: &Path, process: &str) -> bool {
 }
 
 fn missing(provider: &Provider) -> String {
-    format!(
-        "The {} desktop app was not found ({})",
-        provider.name, provider.desktop_file
+    fill(
+        tr("The {} desktop app was not found ({})"),
+        &[provider.name, provider.desktop_file],
     )
 }
 

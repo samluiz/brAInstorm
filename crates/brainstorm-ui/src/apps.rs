@@ -1,6 +1,7 @@
 //! The apps running inside blocks: starting them, following them and ending them.
 //! It knows nothing about the canvas widget: each change comes out as a `Panel`.
 use crate::canvas::{Notice, Panel, Request};
+use crate::i18n::{fill, tr};
 use brainstorm_embed::{AppCommand, AppEvent, AppView};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -124,11 +125,15 @@ impl Apps {
 
     fn elsewhere(&self, id: &str, again: bool) {
         let name = (self.host.name)(id);
-        let still = if again { "still" } else { "already" };
+        let text = if again {
+            tr("{} is still open in its own window. Close it there to use it here.")
+        } else {
+            tr("{} is already open in its own window. Close it there to use it here.")
+        };
         self.set_notice(
             id,
             notice(
-                format!("{name} is {still} open in its own window. Close it there to use it here."),
+                fill(text, &[&name]),
                 &[Request::Retry, Request::OwnWindow, Request::Dismiss],
             ),
         );
@@ -168,7 +173,10 @@ impl Apps {
             Err(e) => {
                 return self.failed(
                     id,
-                    format!("{name} cannot be shown inside brAInstorm: {e:#}"),
+                    fill(
+                        tr("{} cannot be shown inside brAInstorm: {}"),
+                        &[&name, &format!("{e:#}")],
+                    ),
                 );
             }
         };
@@ -193,7 +201,10 @@ impl Apps {
         self.publish(id);
         if let Err(e) = app.start(&command) {
             self.forget(id);
-            self.failed(id, format!("Could not start {name}: {e:#}"));
+            self.failed(
+                id,
+                fill(tr("Could not start {}: {}"), &[&name, &format!("{e:#}")]),
+            );
         }
     }
 
@@ -260,7 +271,7 @@ impl Apps {
                 return;
             };
             slot.notice = notice(
-                format!("{name} closed its window but is still running."),
+                fill(tr("{} closed its window but is still running."), &[&name]),
                 &[Request::Restart, Request::Close],
             );
         }
@@ -275,14 +286,17 @@ impl Apps {
             } else {
                 self.failed(
                     id,
-                    format!(
-                        "{name} ended before showing a window ({status}). If it is open \
-                         somewhere else, close it there and try again."
-                    ),
+                    fill(tr("{} ended before showing a window ({}). If it is open somewhere else, close it there and try again."), &[&name, &status.to_string()]),
                 );
             }
         } else if !status.success() {
-            self.failed(id, format!("{name} stopped unexpectedly ({status})."));
+            self.failed(
+                id,
+                fill(
+                    tr("{} stopped unexpectedly ({})."),
+                    &[&name, &status.to_string()],
+                ),
+            );
         }
         // Otherwise the user quit it: the block offers to open it again.
     }

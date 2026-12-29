@@ -2,6 +2,7 @@
 //! and waiting happen on worker threads.
 use crate::Args;
 use crate::daemon::{self, Daemon};
+use crate::i18n::{fill, mark, tr};
 use crate::layout;
 use brainstorm_protocol::{Snapshot, Watch};
 use gtk::glib;
@@ -23,7 +24,11 @@ const RETRY_CONNECT: Duration = Duration::from_millis(100);
 pub enum Event {
     Connecting,
     Snapshot(Box<Snapshot>),
-    Failed { title: &'static str, detail: String },
+    /// The title is in English.
+    Failed {
+        title: &'static str,
+        detail: String,
+    },
     RequestError(String),
 }
 
@@ -97,7 +102,7 @@ impl Session {
             abandon(&mut state);
             state.deadline = Some((
                 Instant::now() + START_DEADLINE,
-                "The daemon did not answer in time.".into(),
+                tr("The daemon did not answer in time.").into(),
             ));
             (state.attempt, state.cancel.clone())
         };
@@ -176,8 +181,11 @@ impl Session {
         match spawned {
             Ok(child) => self.state.borrow_mut().child = Some(child),
             Err(e) => self.fail(
-                "Could not start the engine",
-                format!("Could not run `brainstorm start`: {e}"),
+                mark("Could not start the engine"),
+                fill(
+                    tr("Could not run `brainstorm start`: {}"),
+                    &[&e.to_string()],
+                ),
             ),
         }
     }
@@ -186,14 +194,14 @@ impl Session {
         let mut state = self.state.borrow_mut();
         if state.child.is_some() {
             // Its exit explains more than the closed socket does: wait for it.
-            let why = error.unwrap_or_else(|| "The daemon closed the connection.".into());
+            let why = error.unwrap_or_else(|| tr("The daemon closed the connection.").into());
             state.deadline = Some((Instant::now() + EXIT_GRACE, why));
             return;
         }
         drop(state);
-        let detail =
-            error.unwrap_or_else(|| "The daemon this window was connected to has stopped.".into());
-        self.fail("The connection to the engine was lost", detail);
+        let detail = error
+            .unwrap_or_else(|| tr("The daemon this window was connected to has stopped.").into());
+        self.fail(mark("The connection to the engine was lost"), detail);
     }
 
     fn tick(&self) {
@@ -213,9 +221,9 @@ impl Session {
         }
         let connected = state.connected;
         let title = if connected {
-            "The engine stopped unexpectedly"
+            mark("The engine stopped unexpectedly")
         } else {
-            "Could not start the engine"
+            mark("Could not start the engine")
         };
         let exited = state.child.as_mut().and_then(Daemon::exited);
         let detail = if let Some(status) = exited {
@@ -225,7 +233,10 @@ impl Session {
                 .map(Daemon::last_stderr)
                 .unwrap_or_default();
             if tail.is_empty() {
-                format!("The daemon ended without a message ({status}).")
+                fill(
+                    tr("The daemon ended without a message ({})."),
+                    &[&status.to_string()],
+                )
             } else {
                 tail
             }

@@ -39,8 +39,8 @@ pub fn save(dir: &Path, layout: &Layout) -> io::Result<()> {
     fs::rename(&temporary, dir.join("layout.json"))
 }
 
-/// Language of the announcements the AIs hear: "en" or "pt". Until one is chosen, the
-/// desktop's.
+/// Language of the window and of the announcements the AIs hear: "en" or "pt". Until one
+/// is chosen, the desktop's.
 pub fn language(dir: &Path) -> &'static str {
     let chosen = fs::read_to_string(dir.join("language")).unwrap_or_default();
     match chosen.trim() {

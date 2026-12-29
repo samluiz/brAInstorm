@@ -193,6 +193,7 @@ mod imp {
     use super::panel::{Panel, Request};
     use super::state::{Arrow, BlockState, Scene, USER, VoiceWatch, meter_fraction};
     use super::{AppBox, Layout, MIN_APP};
+    use crate::i18n::{bind, fill, tr};
     use adw::prelude::*;
     use brainstorm_protocol::Snapshot;
     use gtk::subclass::prelude::*;
@@ -334,7 +335,13 @@ mod imp {
             obj.set_vexpand(true);
             // So that a click on the background takes the keyboard from an app.
             obj.set_focusable(true);
-            obj.update_property(&[gtk::accessible::Property::Label("Conversation room")]);
+            bind(&*obj, |canvas| {
+                canvas
+                    .update_property(&[gtk::accessible::Property::Label(tr("Conversation room"))]);
+                let imp = canvas.imp();
+                let ids: Vec<String> = imp.blocks.borrow().keys().cloned().collect();
+                ids.iter().for_each(|id| imp.refresh(id));
+            });
 
             let steps = Onboarding::new();
             steps.root.set_parent(&*obj);
@@ -1075,7 +1082,7 @@ mod imp {
             pill.set_child_visible(name.is_some());
             self.pill_target.replace(target);
             if let Some(name) = name {
-                let text = format!("Show {name} at full size");
+                let text = fill(tr("Show {} at full size"), &[&name]);
                 if pill.label().as_deref() != Some(text.as_str()) {
                     pill.set_label(&text);
                 }

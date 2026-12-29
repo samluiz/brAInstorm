@@ -1,4 +1,5 @@
 //! What a block holds besides its participant: the provider's app, or a word about it.
+use crate::i18n::mark;
 use gtk::glib;
 
 /// Something the user asked about an app, for whoever runs the apps.
@@ -35,14 +36,15 @@ pub struct Panel {
 }
 
 impl Request {
+    /// In English: to be translated where it is shown.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Open => "Open app",
-            Self::Retry => "Try again",
-            Self::OwnWindow => "Use it in its own window",
-            Self::Dismiss => "Dismiss",
-            Self::Restart => "Restart it",
-            Self::Close => "Quit it",
+            Self::Open => mark("Open app"),
+            Self::Retry => mark("Try again"),
+            Self::OwnWindow => mark("Use it in its own window"),
+            Self::Dismiss => mark("Dismiss"),
+            Self::Restart => mark("Restart it"),
+            Self::Close => mark("Quit it"),
         }
     }
     pub fn name(self) -> glib::GString {
