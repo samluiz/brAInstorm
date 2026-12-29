@@ -100,6 +100,7 @@ The canceller sets the pace: it handles one block of 480 samples per graph cycle
 "Open app" runs the provider's real desktop app inside its block on the canvas.
 - `brainstorm-embed` owns the compositor widget (Casilda 1.6.0 vendored and patched for GTK 4.14, wlroots 0.20, both linked statically). Its public API in `lib.rs` is the contract; it knows nothing about providers or the canvas.
 - brAInstorm never reads, stores or sends what the apps draw, and never injects input: only the user's own pointer and keyboard reach them.
+- The room frames itself: it always shows every block, gliding when an app opens, shrinks or closes and following the window when that is resized. Panning, zooming or dragging by hand stops that until the next app opens, shrinks or closes.
 - When an app enters voice mode its block shrinks to the waveform by itself after about a second; "Show app" brings it back, and it then stays until voice mode really ends (streams gone for 5 s) and begins again.
 - An app that is already open elsewhere cannot be moved in. brAInstorm never closes it; it says so and leaves the choice to the user.
 - Opening an app in its own window, as in 0.1.0, stays available and is the fallback when embedding does not work.

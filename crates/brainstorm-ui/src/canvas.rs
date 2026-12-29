@@ -37,6 +37,9 @@ pub struct Layout {
     /// arranges itself. Files from before this field had positions that are kept.
     #[serde(default = "yes")]
     pub arranged: bool,
+    /// The user chose the view; otherwise the room frames itself.
+    #[serde(default)]
+    pub manual_view: bool,
     /// Size and state of the blocks that have held an app.
     #[serde(default)]
     pub apps: BTreeMap<String, AppBox>,
@@ -125,6 +128,11 @@ impl Canvas {
     pub fn set_dock(&self, dock: &impl gtk::prelude::IsA<gtk::Widget>) {
         self.imp().set_dock(dock.upcast_ref());
     }
+    /// The shortcuts for the bottom corner: with their names, and the keys alone for when
+    /// there is less space.
+    pub fn set_shortcuts(&self, rows: [gtk::Widget; 2]) {
+        self.imp().set_shortcuts(rows);
+    }
     /// Whether the first run is over, so that its steps are not shown.
     pub fn set_onboarded(&self, onboarded: bool) {
         self.imp().onboarded.set(onboarded);
@@ -180,7 +188,7 @@ impl Canvas {
 mod imp {
     use super::block::{self, Block, Command, Shape};
     use super::brand;
-    use super::geometry::{self, Curve, Point, Rect, View};
+    use super::geometry::{self, Curve, Picture, Point, Rect, View};
     use super::onboarding::{self, Onboarding};
     use super::panel::{Panel, Request};
     use super::state::{Arrow, BlockState, Scene, USER, VoiceWatch, meter_fraction};
@@ -208,6 +216,11 @@ mod imp {
     const FOCUS_PADDING: f64 = 8.0;
     /// Below this zoom the text of an app is hard to read, and focusing on it is offered.
     const SMALL_ZOOM: f64 = 0.85;
+    /// How long the room takes to arrange itself anew, in µs.
+    const GLIDE: f64 = 280_000.0;
+    /// The most one frame advances it, in µs: laying out an app that opens is slow, and
+    /// must delay the glide instead of skipping its start.
+    const GLIDE_STEP: i64 = 34_000;
     /// How long an app stays in sight once in voice mode, so that it is seen to be on.
     const VOICE_SETTLES: Duration = Duration::from_millis(1200);
     /// Shortest time between two animation frames, in µs: at most 30 per second.
@@ -219,6 +232,15 @@ mod imp {
     type KeyboardCallback = Rc<dyn Fn(Option<&str>)>;
     type AppCallback = Rc<dyn Fn(&str, Request)>;
     type LiveCallback = Rc<dyn Fn(Vec<String>)>;
+
+    /// A change of the room being shown.
+    struct Glide {
+        from: Picture,
+        /// From 0 to 1, before easing.
+        done: f64,
+        /// Time of the last frame, in µs.
+        last: i64,
+    }
 
     #[derive(Clone)]
     enum Drag {
@@ -247,7 +269,6 @@ mod imp {
         voices: RefCell<HashMap<String, VoiceWatch>>,
         /// The app filling the view, and the view to go back to.
         focus: RefCell<Option<(String, View)>>,
-        reveal_pending: RefCell<Option<String>>,
         keyboard: RefCell<Option<String>>,
         keyboard_handler: RefCell<Option<(gtk::Window, glib::SignalHandlerId)>>,
         /// "Show at full size", floating over a room zoomed out.
@@ -256,16 +277,24 @@ mod imp {
         /// Block sizes from the last allocation, in plane units.
         sizes: RefCell<HashMap<String, (f64, f64)>>,
         view: Cell<View>,
-        /// The view came from a saved layout or has been set, so is not to be chosen.
-        has_view: Cell<bool>,
-        fit_pending: Cell<bool>,
-        /// The last app has shrunk: bring the room back if it is out of sight.
-        tidy_pending: Cell<bool>,
+        /// The room frames itself. Moving it by hand ends that, until an app opens or closes.
+        follow: Cell<bool>,
+        /// The viewport of the last allocation.
+        viewport: Cell<Option<(f64, f64)>>,
+        /// Where the last allocation wanted everything, and what was drawn of it.
+        aim: RefCell<Picture>,
+        drawn: RefCell<Picture>,
+        /// The change under way.
+        glide: RefCell<Option<Glide>>,
+        /// The next change of view is to be seen happening even if the user asked for it.
+        smooth: Cell<bool>,
+        glide_ticks: Cell<bool>,
         pointer: Cell<Option<Point>>,
         drag: RefCell<Option<Drag>>,
         /// The current drag has moved something.
         moved: Cell<bool>,
         dock: RefCell<Option<gtk::Widget>>,
+        shortcuts: RefCell<Vec<gtk::Widget>>,
         /// Height at the bottom that the dock covers; nothing is arranged under it.
         inset: Cell<f64>,
         steps: RefCell<Option<Onboarding>>,
@@ -299,6 +328,7 @@ mod imp {
             if let Some(display) = gdk::Display::default() {
                 brand::install(&display);
             }
+            self.follow.set(true);
             obj.set_overflow(gtk::Overflow::Hidden);
             obj.set_hexpand(true);
             obj.set_vexpand(true);
@@ -365,6 +395,7 @@ mod imp {
             self.panels.borrow_mut().clear();
             self.pill.take();
             self.dock.take();
+            self.shortcuts.take();
             self.steps.take();
             while let Some(child) = self.obj().first_child() {
                 child.unparent();
@@ -387,6 +418,7 @@ mod imp {
 
         fn size_allocate(&self, width: i32, height: i32, _baseline: i32) {
             self.place_dock(width, height);
+            self.place_shortcuts(width, height);
             let mut sizes: HashMap<String, (f64, f64)> = self
                 .blocks
                 .borrow()
@@ -423,22 +455,35 @@ mod imp {
             }
 
             let view = self.view.get();
-            let places = self.places.borrow();
+            let mut aim = Picture {
+                view,
+                ..Picture::default()
+            };
+            for (id, &at) in self.places.borrow().iter() {
+                if let Some(&(w, h)) = sizes.get(id)
+                    && focused.as_ref().is_none_or(|f| f == id)
+                {
+                    let (x, y) = view.to_screen(at);
+                    let rect = Rect::new(x, y, w * view.zoom, h * view.zoom);
+                    aim.blocks.insert(id.clone(), rect);
+                }
+            }
+            let resized = self.viewport.replace(Some((w, h))) != Some((w, h));
+            let drawn = self.glide_to(aim, resized);
             for (id, block) in self.blocks.borrow().iter() {
-                let hidden = focused.as_ref().is_some_and(|f| f != id);
-                let (Some(&at), Some(&(w, h)), false) = (places.get(id), sizes.get(id), hidden)
-                else {
+                let (Some(rect), Some(&(w, h))) = (drawn.blocks.get(id), sizes.get(id)) else {
                     block.root.set_child_visible(false);
                     continue;
                 };
                 block.root.set_child_visible(true);
-                let (x, y) = view.to_screen(at);
+                // It has its final size from the start, so an app is resized only once.
+                let scale = (rect.w / w.max(1.0)) as f32;
                 let transform = gsk::Transform::new()
-                    .translate(&graphene::Point::new(x as f32, y as f32))
-                    .scale(view.zoom as f32, view.zoom as f32);
+                    .translate(&graphene::Point::new(rect.x as f32, rect.y as f32))
+                    .scale(scale, scale);
                 block.root.allocate(w as i32, h as i32, -1, Some(transform));
             }
-            drop(places);
+            self.drawn.replace(drawn);
             self.place_pill(w, h);
             self.place_steps(w);
         }
@@ -477,6 +522,104 @@ mod imp {
             // Above every block.
             dock.insert_after(&*self.obj(), self.pill.borrow().as_ref());
             self.dock.replace(Some(dock.clone()));
+        }
+
+        pub fn set_shortcuts(&self, rows: [gtk::Widget; 2]) {
+            for row in &rows {
+                row.insert_after(&*self.obj(), self.pill.borrow().as_ref());
+            }
+            self.shortcuts.replace(rows.into());
+        }
+
+        /// The fullest row of shortcuts that fits beside the dock, in the strip that blocks
+        /// already keep clear of.
+        fn place_shortcuts(&self, width: i32, height: i32) {
+            let dock = self.dock.borrow();
+            let dock = dock.as_ref().filter(|d| d.is_visible());
+            let taken = dock.map_or(0, |d| {
+                let (least, natural, ..) = d.measure(gtk::Orientation::Horizontal, -1);
+                natural.min(width - 2 * DOCK_MARGIN).max(least)
+            });
+            let free = (width - taken) / 2 - 2 * DOCK_MARGIN;
+            let strip = self.inset.get() as i32 - DOCK_MARGIN;
+            let mut placed = false;
+            for row in self.shortcuts.borrow().iter() {
+                let (_, w, ..) = row.measure(gtk::Orientation::Horizontal, -1);
+                let (_, h, ..) = row.measure(gtk::Orientation::Vertical, w);
+                let shown = !placed && w <= free;
+                row.set_child_visible(shown);
+                if shown {
+                    placed = true;
+                    let y = height - DOCK_MARGIN - (strip.max(h) + h) / 2;
+                    let at = graphene::Point::new(DOCK_MARGIN as f32, y as f32);
+                    row.allocate(w, h, -1, Some(gsk::Transform::new().translate(&at)));
+                }
+            }
+        }
+
+        /// What to draw now on the way to `aim`. A change of the room is a glide; a window
+        /// being resized is followed at once, and so is the user's own hand.
+        fn glide_to(&self, aim: Picture, resized: bool) -> Picture {
+            let now = self.obj().frame_clock().map_or(0, |c| c.frame_time());
+            let changed = *self.aim.borrow() != aim;
+            let own = self.smooth.replace(false) || self.follow.get();
+            let still = self.drag.borrow().is_none() && self.animations();
+            let seen = !self.drawn.borrow().blocks.is_empty() && self.obj().is_mapped();
+            if !still {
+                self.glide.replace(None);
+            } else if changed && !resized && own && seen {
+                self.glide.replace(Some(Glide {
+                    from: self.drawn.borrow().clone(),
+                    done: 0.0,
+                    last: now,
+                }));
+                self.tick_glide();
+            }
+            let mut glide = self.glide.borrow_mut();
+            let drawn = match &mut *glide {
+                Some(g) => {
+                    g.done += (now - g.last).clamp(0, GLIDE_STEP) as f64 / GLIDE;
+                    g.last = now;
+                    let drawn = g.from.towards(&aim, geometry::ease_out(g.done));
+                    if g.done >= 1.0 {
+                        glide.take();
+                    }
+                    drawn
+                }
+                None => aim.clone(),
+            };
+            self.aim.replace(aim);
+            drawn
+        }
+
+        fn tick_glide(&self) {
+            if self.glide_ticks.replace(true) {
+                return;
+            }
+            self.obj().add_tick_callback(|canvas, _| {
+                let imp = canvas.imp();
+                if imp.glide.borrow().is_none() {
+                    imp.glide_ticks.set(false);
+                    return glib::ControlFlow::Break;
+                }
+                canvas.queue_allocate();
+                canvas.queue_draw();
+                glib::ControlFlow::Continue
+            });
+        }
+
+        /// The user moves the room: it stops framing itself, from where it is seen now.
+        fn take_over(&self) {
+            self.follow.set(false);
+            if self.glide.take().is_some() {
+                self.view.set(self.drawn.borrow().view);
+            }
+        }
+
+        fn frame_room(&self) {
+            self.follow.set(true);
+            self.obj().queue_allocate();
+            self.obj().queue_draw();
         }
 
         /// The height of the room not covered by the dock.
@@ -565,7 +708,7 @@ mod imp {
                 .collect();
             self.positions.replace(positions);
             self.view.set(View::sanitized(layout.zoom, layout.pan));
-            self.has_view.set(true);
+            self.follow.set(!layout.manual_view);
             self.arranged.set(layout.arranged);
             let boxes = layout
                 .apps
@@ -637,20 +780,6 @@ mod imp {
                 return;
             }
             self.collapse(id);
-            // The view was chosen for the app; small blocks need one of their own.
-            let left = self
-                .blocks
-                .borrow()
-                .iter()
-                .find(|(_, b)| b.expanded())
-                .map(|(id, _)| id.clone());
-            match left {
-                // The app still open is the next step, and the room has just moved.
-                Some(id) => {
-                    self.reveal_pending.replace(Some(id));
-                }
-                None => self.fit(),
-            }
         }
 
         fn sync_blocks(&self) {
@@ -714,8 +843,8 @@ mod imp {
             let Some(block) = blocks.get(id) else { return };
             let was = block.expanded();
             block.update(&state, &panel, shape);
-            if was && !blocks.values().any(|b| b.expanded()) {
-                self.tidy_pending.set(true);
+            if was != block.expanded() {
+                self.follow.set(true);
             }
             drop(blocks);
             self.obj().queue_allocate();
@@ -783,7 +912,7 @@ mod imp {
             if focused_other {
                 self.leave_focus();
             }
-            self.reveal_pending.replace(Some(id.to_string()));
+            self.follow.set(true);
             self.refresh(id);
             self.save_soon();
         }
@@ -807,6 +936,7 @@ mod imp {
             }
             self.leave_focus();
             self.focus.replace(Some((id.to_string(), self.view.get())));
+            self.smooth.set(true);
             self.refresh(id);
         }
 
@@ -815,6 +945,7 @@ mod imp {
                 return;
             };
             self.view.set(view);
+            self.smooth.set(true);
             self.refresh(&id);
         }
 
@@ -824,6 +955,8 @@ mod imp {
             let middle = (f64::from(obj.width()) / 2.0, f64::from(obj.height()) / 2.0);
             let view = self.view.get();
             let zoom = factor.map_or(1.0, |f| view.zoom * f);
+            self.follow.set(false);
+            self.smooth.set(true);
             self.set_view(view.zoomed_at(middle, zoom));
             self.save_soon();
         }
@@ -1000,6 +1133,8 @@ mod imp {
             let dy = shift(y0, y1, self.usable_height());
             if dx != 0.0 || dy != 0.0 {
                 view.pan = (view.pan.0 + dx, view.pan.1 + dy);
+                self.follow.set(false);
+                self.smooth.set(true);
                 self.set_view(view);
                 self.save_soon();
             }
@@ -1007,7 +1142,9 @@ mod imp {
 
         /// Gives every block its place, and on the first time chooses the view.
         fn place_blocks(&self, width: f64, height: f64) {
-            let frame = self.frame.get().unwrap_or((width, height));
+            // Under the user's hand the arrangement stays that of the last frame.
+            let kept = self.frame.get().filter(|_| !self.follow.get());
+            let frame = kept.unwrap_or((width, height));
             self.frame.set(Some(frame));
             let dragged = match &*self.drag.borrow() {
                 Some(Drag::Block { id, .. } | Drag::Resize { id, .. }) => Some(id.clone()),
@@ -1100,80 +1237,41 @@ mod imp {
         }
 
         fn choose_view(&self, width: f64, height: f64) {
-            let asked = self.fit_pending.replace(false);
-            let first = !self.has_view.replace(true);
-            let tidy = self.tidy_pending.replace(false);
-            if first || asked || tidy {
-                let Some(bounds) = self.bounds() else { return };
-                // The first view is the identity, unless a saved one is being tidied.
-                let view = if first {
-                    View::default()
-                } else {
-                    self.view.get()
-                };
-                let (x0, y0) = view.to_screen((bounds.x, bounds.y));
-                let (x1, y1) = view.to_screen((bounds.x + bounds.w, bounds.y + bounds.h));
-                let fits = x0 >= GAP && y0 >= GAP && x1 <= width - GAP && y1 <= height - GAP;
-                if asked || !fits {
-                    self.view.set(View::fit(bounds, width, height, FIT_PADDING));
-                }
-                if asked || (tidy && !fits) {
-                    self.save_soon();
-                }
-            }
-            let reveal = self.reveal_pending.borrow().clone();
-            if let Some(id) = reveal
-                && self.blocks.borrow().get(&id).is_some_and(|b| b.expanded())
-                && let Some(r) = self.rect(&id)
-            {
-                self.reveal_pending.take();
-                let view = self.view.get();
-                let (x0, y0) = view.to_screen((r.x, r.y));
-                let (x1, y1) = view.to_screen((r.x + r.w, r.y + r.h));
-                let seen = x0 >= 0.0 && y0 >= 0.0 && x1 <= width && y1 <= height;
-                if !seen || view.zoom < SMALL_ZOOM {
-                    // The whole room if it stays readable, else this app alone.
-                    let room = self
-                        .bounds()
-                        .map(|all| View::fit(all, width, height, FIT_PADDING))
-                        .filter(|room| room.zoom >= SMALL_ZOOM);
-                    let app = || View::fit(r, width, height, FOCUS_PADDING);
-                    self.view.set(room.unwrap_or_else(app));
-                    self.save_soon();
-                }
-                self.clear_edges(&id);
+            let old = self.view.get();
+            let view = if self.follow.get() {
+                self.framed(width, height).unwrap_or(old)
+            } else if let Some((w, h)) = self.viewport.get() {
+                // What was in the middle of the window stays there.
+                let pan = (
+                    old.pan.0 + (width - w) / 2.0,
+                    old.pan.1 + (height - h) / 2.0,
+                );
+                View { pan, ..old }
+            } else {
+                old
+            };
+            if view != old {
+                self.view.set(view);
+                self.save_soon();
             }
         }
 
-        /// Pans so that no other block is cut by an edge of the room, if the app of `id`
-        /// stays whole.
-        fn clear_edges(&self, id: &str) {
-            let view = self.view.get();
-            let on_screen = |r: Rect| {
-                let (x, y) = view.to_screen((r.x, r.y));
-                Rect::new(x, y, r.w * view.zoom, r.h * view.zoom)
-            };
-            let Some(app) = self.rect(id).map(on_screen) else {
-                return;
-            };
-            let others: Vec<Rect> = self
-                .scene
-                .borrow()
-                .blocks
-                .iter()
-                .filter(|b| b.id != id)
-                .filter_map(|b| self.rect(&b.id).map(on_screen))
-                .collect();
-            let obj = self.obj();
-            let room = (f64::from(obj.width()), f64::from(obj.height()));
-            let shift = geometry::clear_edges(app, &others, room);
-            if shift != 0.0 {
-                self.view.set(View {
-                    pan: ((view.pan.0 + shift).round(), view.pan.1),
-                    ..view
-                });
-                self.save_soon();
+        /// The view that shows everything in the room.
+        fn framed(&self, width: f64, height: f64) -> Option<View> {
+            let bounds = self.bounds()?;
+            let open = self.blocks.borrow().values().any(|b| b.expanded());
+            let inside = bounds.x >= GAP
+                && bounds.y >= GAP
+                && bounds.x + bounds.w <= width - GAP
+                && bounds.y + bounds.h <= height - GAP;
+            if !open && !self.arranged.get() && inside {
+                // Small blocks are arranged for this very window.
+                return Some(View::default());
             }
+            let view = View::fit(bounds, width, height, FIT_PADDING);
+            // Whole pixels, or the text blurs.
+            let pan = (view.pan.0.round(), view.pan.1.round());
+            Some(View { pan, ..view })
         }
 
         /// Keeps blocks where they are now drawn, so that moving one starts from there.
@@ -1195,6 +1293,15 @@ mod imp {
             Some(Rect::new(p.0, p.1, s.0, s.1))
         }
 
+        /// Where a block is seen at this moment, in the coordinates of the drawn view.
+        fn drawn_rect(&self, id: &str) -> Option<Rect> {
+            let drawn = self.drawn.borrow();
+            let r = drawn.blocks.get(id)?;
+            let (x, y) = drawn.view.to_plane((r.x, r.y));
+            let zoom = drawn.view.zoom;
+            Some(Rect::new(x, y, r.w / zoom, r.h / zoom))
+        }
+
         /// The smallest rectangle holding every block, in plane coordinates.
         fn bounds(&self) -> Option<Rect> {
             self.scene
@@ -1206,25 +1313,13 @@ mod imp {
         }
 
         pub fn fit(&self) {
-            let obj = self.obj();
-            let (width, height) = (f64::from(obj.width()), self.usable_height());
-            match self.bounds() {
-                Some(bounds) if width > 0.0 && height > 0.0 => {
-                    self.set_view(View::fit(bounds, width, height, FIT_PADDING));
-                    self.save_soon();
-                }
-                // Not on screen yet: done at the first allocation.
-                _ => {
-                    self.fit_pending.set(true);
-                    obj.queue_allocate();
-                }
-            }
+            self.frame_room();
+            self.save_soon();
         }
 
         fn set_view(&self, view: View) {
             if view != self.view.get() {
                 self.view.set(view);
-                self.has_view.set(true);
                 self.obj().queue_allocate();
                 self.obj().queue_draw();
             }
@@ -1242,6 +1337,7 @@ mod imp {
                 zoom: view.zoom,
                 pan: view.pan,
                 arranged: self.arranged.get(),
+                manual_view: !self.follow.get(),
                 apps: self.boxes.borrow().clone(),
             };
             let callbacks = self.layout_changed.borrow().clone();
@@ -1361,6 +1457,8 @@ mod imp {
                         return glib::Propagation::Proceed;
                     }
                     imp.leave_focus();
+                    imp.smooth.set(false);
+                    imp.take_over();
                     let wheel = c.unit() == gdk::ScrollUnit::Wheel;
                     let modifiers = c.current_event_state();
                     let mut view = imp.view.get();
@@ -1407,6 +1505,8 @@ mod imp {
                             return;
                         }
                         obj.imp().leave_focus();
+                        obj.imp().smooth.set(false);
+                        obj.imp().take_over();
                         let view = obj.imp().view.get();
                         start.set(Some((view.zoom, view.to_plane(center))));
                         g.set_state(gtk::EventSequenceState::Claimed);
@@ -1481,6 +1581,7 @@ mod imp {
 
         /// The pointer has moved enough: note where things are now.
         fn drag_started(&self, target: &Drag) -> Drag {
+            self.take_over();
             let place = |id: &str| {
                 self.settle();
                 self.positions.borrow().get(id).copied().unwrap_or_default()
@@ -1500,7 +1601,9 @@ mod imp {
                     id: id.clone(),
                     origin: (place(id), origin.1),
                 },
-                pan => pan.clone(),
+                Drag::Pan { .. } => Drag::Pan {
+                    origin: self.view.get().pan,
+                },
             }
         }
 
@@ -1566,7 +1669,7 @@ mod imp {
         fn draw_grid(&self, snapshot: &gtk::Snapshot) {
             let obj = self.obj();
             let (width, height) = (obj.width() as f32, obj.height() as f32);
-            let view = self.view.get();
+            let view = self.drawn.borrow().view;
             let step = (GRID * view.zoom) as f32;
             let radius = view.zoom.clamp(0.7, 1.3) as f32;
             // One cell with a dot in its middle, placed so that dots sit on grid points.
@@ -1592,7 +1695,7 @@ mod imp {
             let rects: Vec<(&str, Rect)> = scene
                 .blocks
                 .iter()
-                .filter_map(|b| Some((b.id.as_str(), self.rect(&b.id)?)))
+                .filter_map(|b| Some((b.id.as_str(), self.drawn_rect(&b.id)?)))
                 .collect();
             let find = |id: &str| rects.iter().find(|r| r.0 == id).map(|r| r.1);
             scene
@@ -1629,7 +1732,7 @@ mod imp {
         }
 
         fn draw_arrows(&self, snapshot: &gtk::Snapshot) {
-            let view = self.view.get();
+            let view = self.drawn.borrow().view;
             let seconds = (self.time.get() % 3_600_000_000) as f64 / 1e6;
             let travelled = if self.animations() {
                 seconds * SPEED

@@ -188,6 +188,36 @@ brainstormcanvas .dock button {
   transition: background-color 180ms ease-out, color 180ms ease-out;
 }
 
+/* The shortcuts, quiet in the corner. */
+brainstormcanvas .corner-keys button {
+  min-height: 28px;
+  min-width: 0;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: @brand_muted;
+  font-size: 0.88em;
+  font-weight: normal;
+}
+
+brainstormcanvas .corner-keys button:hover {
+  color: @window_fg_color;
+}
+
+brainstormcanvas .corner-keys .key {
+  min-width: 14px;
+  padding: 1px 5px;
+  border: 1px solid @brand_line;
+  border-radius: 6px;
+  background-color: @card_bg_color;
+  color: @card_fg_color;
+  font-size: 0.9em;
+  font-weight: bold;
+}
+
+brainstormcanvas .corner-keys.asleep .key {
+  opacity: 0.4;
+}
+
 brainstormcanvas .full-size {
   background-color: @card_bg_color;
   color: @card_fg_color;

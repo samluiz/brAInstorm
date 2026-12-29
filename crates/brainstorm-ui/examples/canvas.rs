@@ -67,6 +67,128 @@ fn conversation() -> Snapshot {
     s
 }
 
+/// Records where a widget is drawn, frame by frame, while `change` takes effect.
+fn frames(canvas: &Canvas, watched: &gtk::Widget, change: impl FnOnce()) -> Vec<[f32; 3]> {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (log, target) = (seen.clone(), watched.clone());
+    let tick = canvas.add_tick_callback(move |canvas, _| {
+        if let Some(b) = target.compute_bounds(canvas) {
+            log.borrow_mut().push([b.x(), b.y(), b.width()]);
+        }
+        glib::ControlFlow::Continue
+    });
+    wait(100);
+    change();
+    wait(700);
+    tick.remove();
+    seen.take()
+}
+
+/// The largest part of the whole way that is covered between two frames.
+fn largest_step(frames: &[[f32; 3]]) -> f32 {
+    let (first, last) = (frames[0], frames[frames.len() - 1]);
+    let way = |a: [f32; 3], b: [f32; 3]| (a[0] - b[0]).hypot(a[1] - b[1]) + (a[2] - b[2]).abs();
+    let steps = frames.windows(2).map(|f| way(f[0], f[1]));
+    steps.fold(0.0, f32::max) / way(first, last).max(1.0)
+}
+
+/// Opening, closing and resizing: everything ends whole on screen, without jumps.
+fn framing(dir: &Path) {
+    let canvas = Canvas::new(None);
+    canvas.set_onboarded(true);
+    let mut s = conversation();
+    // Out of voice mode, or the apps would shrink by themselves.
+    for p in &mut s.participants[1..] {
+        p.mic_captured = false;
+    }
+    canvas.set_snapshot(Some(&s));
+    // Smaller than the screen, or the compositor maximizes it.
+    let window = window(&canvas, 1180, 740);
+    let views = ["claude", "gpt"].map(|_| gtk::Label::new(Some("app")));
+    let panel = |i: usize, live: bool| Panel {
+        live,
+        view: live.then(|| views[i].clone().upcast()),
+        shown: live,
+        notice: None,
+    };
+    let block = |name: &str| {
+        let mut child = canvas.first_child();
+        while let Some(c) = child {
+            if c.has_css_class(&format!("voice-{name}")) {
+                return c;
+            }
+            child = c.next_sibling();
+        }
+        panic!("no block of {name}");
+    };
+    let inside = |step: &str| {
+        for name in ["user", "claude", "gpt"] {
+            let b = block(name).compute_bounds(&canvas).expect("bounds");
+            let (w, h) = (canvas.width() as f32, canvas.height() as f32);
+            println!(
+                "  {step}: {name} {:.0},{:.0} {:.0}x{:.0} in {w}x{h}",
+                b.x(),
+                b.y(),
+                b.width(),
+                b.height()
+            );
+            assert!(b.x() >= 0.0 && b.y() >= 0.0, "{step}: {name}");
+            assert!(
+                b.x() + b.width() <= w && b.y() + b.height() <= h,
+                "{step}: {name}"
+            );
+        }
+    };
+    let glide = |step: &str, watched: &str, change: &dyn Fn()| {
+        let frames = frames(&canvas, &block(watched), change);
+        let largest = largest_step(&frames);
+        println!("{step}: {} frames, largest step {largest:.2}", frames.len());
+        if largest >= 0.45 {
+            for f in &frames {
+                println!("    {f:.0?}");
+            }
+        }
+        assert!(largest < 0.45, "{step} jumps");
+        inside(step);
+        save(&window, &dir.join(format!("framing-{step}.png")));
+    };
+    inside("0-start");
+    let open = |i: usize, id: &str| {
+        canvas.set_panel(id, panel(i, true));
+        canvas.reveal_app(id);
+    };
+    glide("1-open-claude", "claude", &|| open(0, "claude"));
+    glide("2-open-gpt", "claude", &|| open(1, "gpt"));
+    glide("3-close-claude", "gpt", &|| {
+        canvas.set_panel("claude", panel(0, false))
+    });
+    for (width, height) in [(900, 640), (1100, 720)] {
+        window.set_default_size(width, height);
+        wait(400);
+        assert_eq!((canvas.width(), canvas.height()), (width, height));
+        inside(&format!("4-window-{width}"));
+        save(&window, &dir.join(format!("framing-4-window-{width}.png")));
+    }
+    glide("5-close-gpt", "gpt", &|| {
+        canvas.set_panel("gpt", panel(1, false))
+    });
+    // Zoomed by hand, it stays so when the window changes; opening an app frames again.
+    canvas.zoom_by(Some(1.5));
+    wait(500);
+    let width = || {
+        block("user")
+            .compute_bounds(&canvas)
+            .expect("bounds")
+            .width()
+    };
+    let zoomed = width();
+    window.set_default_size(1000, 700);
+    wait(400);
+    assert_eq!(width(), zoomed);
+    glide("6-open-again", "gpt", &|| open(1, "gpt"));
+    window.destroy();
+}
+
 /// An app open in its block shrinks when its voice mode turns on, and comes back when asked.
 fn voice_mode(dir: &Path) {
     let canvas = Canvas::new(None);
@@ -202,6 +324,7 @@ fn save(window: &gtk::Window, file: &Path) {
 }
 
 fn shots(dir: &Path) {
+    framing(dir);
     voice_mode(dir);
     type Scene = (&'static str, fn() -> Snapshot);
     let scenes: [Scene; 6] = [
@@ -253,6 +376,7 @@ fn shots(dir: &Path) {
         zoom: 1.7,
         pan: (-60.0, -20.0),
         arranged: true,
+        manual_view: true,
         apps: Default::default(),
     }));
     canvas.set_snapshot(Some(&conversation()));

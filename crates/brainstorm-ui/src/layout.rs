@@ -101,6 +101,7 @@ mod tests {
             zoom: 1.25,
             pan: (4.0, 5.0),
             arranged: false,
+            manual_view: true,
             apps: [(
                 "claude".to_string(),
                 crate::canvas::AppBox {
@@ -122,7 +123,7 @@ mod tests {
         let text = r#"{"positions":{"claude":[1,2]},"zoom":1,"pan":[0,0]}"#;
         fs::write(t.0.join("layout.json"), text).unwrap();
         let layout = load(&t.0).unwrap();
-        assert!(layout.arranged && layout.apps.is_empty());
+        assert!(layout.arranged && !layout.manual_view && layout.apps.is_empty());
         assert_eq!(layout.positions["claude"], (1.0, 2.0));
     }
 

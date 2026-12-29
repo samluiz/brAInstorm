@@ -1,5 +1,7 @@
 //! Plane maths, free of GTK so it can be tested.
 
+use std::collections::HashMap;
+
 /// Low enough for two expanded apps side by side to fit a small window.
 pub const MIN_ZOOM: f64 = 0.25;
 pub const MAX_ZOOM: f64 = 2.0;
@@ -96,6 +98,54 @@ impl View {
             .clamp(MIN_ZOOM, 1.0);
         Self::anchored(zoom, bounds.center(), (width / 2.0, height / 2.0))
     }
+}
+
+fn mix(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+/// What is on screen at one moment: the view, and where each block is drawn, in screen
+/// coordinates.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Picture {
+    pub view: View,
+    pub blocks: HashMap<String, Rect>,
+}
+
+impl Picture {
+    /// Part of the way to `to`. A block that was not there before is in its place at once.
+    pub fn towards(&self, to: &Picture, t: f64) -> Picture {
+        if t >= 1.0 {
+            return to.clone();
+        }
+        let between = |a: &Rect, b: &Rect| {
+            Rect::new(
+                mix(a.x, b.x, t),
+                mix(a.y, b.y, t),
+                mix(a.w, b.w, t),
+                mix(a.h, b.h, t),
+            )
+        };
+        Picture {
+            view: View {
+                zoom: mix(self.view.zoom, to.view.zoom, t),
+                pan: lerp(self.view.pan, to.view.pan, t),
+            },
+            blocks: to
+                .blocks
+                .iter()
+                .map(|(id, b)| {
+                    let now = self.blocks.get(id).map_or(*b, |a| between(a, b));
+                    (id.clone(), now)
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Fast at first, settling at the end; `t` from 0 to 1.
+pub fn ease_out(t: f64) -> f64 {
+    1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
 }
 
 /// A quadratic Bézier curve.
@@ -229,35 +279,6 @@ pub fn default_positions(
     ((width / 2.0 - user.0 / 2.0, user_y), positions)
 }
 
-/// How far to move everything sideways so that none of `others` is cut by the left or
-/// right edge of a room of this size, while `keep` stays whole inside it. Screen
-/// coordinates. 0 when nothing is cut or nothing helps.
-pub fn clear_edges(keep: Rect, others: &[Rect], room: (f64, f64)) -> f64 {
-    /// Between a block that is out and the edge.
-    const PAST: f64 = 4.0;
-    let cut = |o: &Rect, dx: f64| {
-        let (left, right) = (o.x + dx, o.x + o.w + dx);
-        let level = o.y < room.1 && o.y + o.h > 0.0;
-        level && right > 0.0 && left < room.0 && (left < 0.0 || right > room.0)
-    };
-    let whole = |dx: f64| keep.x + dx >= 0.0 && keep.x + keep.w + dx <= room.0;
-    others
-        .iter()
-        .flat_map(|o| {
-            [
-                // Out to the right or to the left, or wholly in from either side.
-                room.0 + PAST - o.x,
-                -(o.x + o.w) - PAST,
-                room.0 - PAST - (o.x + o.w),
-                PAST - o.x,
-            ]
-        })
-        .chain([0.0])
-        .filter(|&dx| whole(dx) && !others.iter().any(|o| cut(o, dx)))
-        .min_by(|a, b| a.abs().total_cmp(&b.abs()))
-        .unwrap_or(0.0)
-}
-
 /// Moves `r` to the right until it overlaps none of `taken`.
 pub fn free_spot(mut r: Rect, taken: &[Rect]) -> Point {
     while let Some(o) = taken.iter().find(|o| o.intersects(&r)) {
@@ -343,6 +364,31 @@ mod tests {
 
     fn close(a: Point, b: Point) -> bool {
         (a.0 - b.0).hypot(a.1 - b.1) < 1e-3
+    }
+
+    #[test]
+    fn a_picture_glides_to_the_next() {
+        let picture = |zoom, x, ids: &[&str]| Picture {
+            view: View {
+                zoom,
+                pan: (x, 0.0),
+            },
+            blocks: ids
+                .iter()
+                .map(|id| (id.to_string(), Rect::new(x, 0.0, 100.0 * zoom, 50.0)))
+                .collect(),
+        };
+        let (from, to) = (picture(1.0, 0.0, &["a"]), picture(0.5, 40.0, &["a", "b"]));
+        let half = from.towards(&to, 0.5);
+        assert_eq!(half.view.zoom, 0.75);
+        assert_eq!(half.blocks["a"], Rect::new(20.0, 0.0, 75.0, 50.0));
+        assert_eq!(half.blocks["b"], to.blocks["b"]);
+        assert_eq!(from.towards(&to, 1.0), to);
+        assert_eq!(
+            (ease_out(0.0), ease_out(1.0), ease_out(9.0)),
+            (0.0, 1.0, 1.0)
+        );
+        assert!(ease_out(0.5) > 0.5);
     }
 
     #[test]
@@ -448,18 +494,6 @@ mod tests {
                 rects.push(r);
             }
         }
-    }
-
-    #[test]
-    fn a_neighbour_of_an_app_is_not_sliced() {
-        let app = Rect::new(150.0, 30.0, 980.0, 680.0);
-        let beside = Rect::new(1250.0, 250.0, 256.0, 180.0);
-        let shift = clear_edges(app, &[beside], (1280.0, 750.0));
-        assert!(beside.x + shift >= 1280.0 && app.x + app.w + shift <= 1280.0);
-        let clear = Rect::new(1300.0, 250.0, 256.0, 180.0);
-        assert_eq!(clear_edges(app, &[clear], (1280.0, 750.0)), 0.0);
-        let wide = Rect::new(0.0, 30.0, 1280.0, 680.0);
-        assert_eq!(clear_edges(wide, &[beside], (1280.0, 750.0)), 0.0);
     }
 
     #[test]

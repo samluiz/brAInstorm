@@ -25,6 +25,38 @@ const LOCAL_KEYS: [(&str, &str, &str); 5] = [
     ("win.conversation", "F4", "Start the conversation"),
     ("win.stop", "Escape", "Stop: nobody hears you"),
 ];
+/// The same keys in the corner of the room: action, target, key, name, description.
+const CORNER_KEYS: [(&str, Option<&str>, &str, &str, &str); 5] = [
+    (
+        "win.turn",
+        Some("claude"),
+        "F1",
+        "Only Claude",
+        "Talk only to Claude",
+    ),
+    (
+        "win.turn",
+        Some("gpt"),
+        "F2",
+        "Only ChatGPT",
+        "Talk only to ChatGPT",
+    ),
+    (
+        "win.all",
+        None,
+        "F3",
+        "Separately",
+        "Talk to everyone without them hearing each other",
+    ),
+    (
+        "win.conversation",
+        None,
+        "F4",
+        "Conversation",
+        "Hands-free: everyone hears everyone",
+    ),
+    ("win.stop", None, "Esc", "Stop", "Nobody hears you"),
+];
 /// Keys for the room itself: action, keys, description.
 const VIEW_KEYS: [(&str, &[&str], &str, &str); 3] = [
     (
@@ -70,6 +102,7 @@ struct Ui {
     /// Said over the room when the daemon is lost while apps are inside it.
     lost: adw::Banner,
     menu_button: gtk::MenuButton,
+    corner: [gtk::Box; 2],
     escape: gtk::ShortcutController,
     /// The sentence of the room; an app holding the keyboard is said instead.
     said: RefCell<String>,
@@ -160,15 +193,20 @@ fn build(app: &adw::Application) -> Rc<Ui> {
     header.set_title_widget(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
     let menu = gio::Menu::new();
     let talk = gio::Menu::new();
-    talk.append(
-        Some("Talk to everyone without them hearing each other"),
-        Some("win.all"),
-    );
     for provider in PROVIDERS {
         let item = gio::MenuItem::new(Some(&format!("Talk only to {}", provider.name)), None);
         item.set_action_and_target_value(Some("win.turn"), Some(&provider.id.to_variant()));
         talk.append_item(&item);
     }
+    talk.append(
+        Some("Talk to everyone without them hearing each other"),
+        Some("win.all"),
+    );
+    talk.append(Some("Start the conversation"), Some("win.conversation"));
+    let stop = gio::MenuItem::new(Some("Stop"), Some("win.stop"));
+    // Escape is not an accelerator of ours (see `add_actions`), so the menu is told.
+    stop.set_attribute_value("accel", Some(&"Escape".to_variant()));
+    talk.append_item(&stop);
     menu.append_section(None, &talk);
     let view_menu = gio::Menu::new();
     view_menu.append(Some("Fit view"), Some("win.fit"));
@@ -265,6 +303,8 @@ fn build(app: &adw::Application) -> Rc<Ui> {
     dock.append(&button);
     set_button(&button, &sentence, text::Offer::Nothing);
     canvas.set_dock(&dock);
+    let corner = [true, false].map(corner_keys);
+    canvas.set_shortcuts(corner.clone().map(|row| row.upcast()));
 
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&stack));
@@ -289,6 +329,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         apps,
         lost,
         menu_button,
+        corner,
         escape: gtk::ShortcutController::new(),
         said: RefCell::default(),
         typing_in: RefCell::default(),
@@ -345,6 +386,39 @@ fn set_button(button: &gtk::Button, sentence: &gtk::Label, offer: text::Offer) {
     button.set_visible(offer != text::Offer::Nothing);
     // Alone, the sentence sits in the middle of the pill.
     sentence.set_margin_end(if button.is_visible() { 0 } else { 15 });
+}
+
+/// The shortcuts as a row of buttons, with their names or only the keys.
+fn corner_keys(named: bool) -> gtk::Box {
+    let row = gtk::Box::builder()
+        .spacing(2)
+        .css_classes(["corner-keys"])
+        .build();
+    for (action, target, key, name, description) in CORNER_KEYS {
+        let inside = gtk::Box::builder().spacing(6).build();
+        let cap = gtk::Label::builder()
+            .label(key)
+            .css_classes(["key"])
+            .build();
+        inside.append(&cap);
+        if named {
+            inside.append(&gtk::Label::new(Some(name)));
+        }
+        let button = gtk::Button::builder()
+            .child(&inside)
+            .action_name(action)
+            .tooltip_text(format!("{description} ({key})"))
+            // A click must not take the keyboard from an app.
+            .focus_on_click(false)
+            .css_classes(["flat"])
+            .build();
+        if let Some(target) = target {
+            button.set_action_target_value(Some(&target.to_variant()));
+        }
+        button.update_property(&[gtk::accessible::Property::Label(description)]);
+        row.append(&button);
+    }
+    row
 }
 
 /// The apps that live in this canvas.
@@ -531,6 +605,14 @@ impl Ui {
             Some(_) => gtk::PropagationPhase::None,
             None => gtk::PropagationPhase::Bubble,
         });
+        for row in &self.corner {
+            // The keys go to the app now; the buttons still work.
+            if app.is_some() {
+                row.add_css_class("asleep");
+            } else {
+                row.remove_css_class("asleep");
+            }
+        }
         // F10 opens the primary menu.
         self.menu_button.set_primary(app.is_none());
     }
