@@ -5,6 +5,7 @@ use crate::i18n::{self, bind, fill, mark, tr};
 use crate::providers::{self, PROVIDERS};
 use crate::session::{Event, Session};
 use crate::shortcuts::{self, Status};
+use crate::update::Updater;
 use crate::{APP_ID, APP_NAME, Args, layout, text};
 use adw::prelude::*;
 use brainstorm_embed::AppView;
@@ -109,6 +110,9 @@ struct Ui {
     /// Said over the room when the daemon is lost while apps are inside it.
     lost: adw::Banner,
     menu_button: gtk::MenuButton,
+    updater: Rc<Updater>,
+    /// Start again once closed, as the version just installed.
+    restart: Rc<Cell<bool>>,
     corner: [gtk::Box; 2],
     escape: gtk::ShortcutController,
     /// The sentence of the room; an app holding the keyboard is said instead.
@@ -122,14 +126,15 @@ struct Ui {
     closing: Cell<bool>,
 }
 
-pub fn open(app: &adw::Application, args: Args) {
+/// `restart` is set if the program should start again after the window closes.
+pub fn open(app: &adw::Application, args: Args, restart: Rc<Cell<bool>>) {
     gtk::Window::set_default_icon_name(APP_ID);
     let old = glib::user_config_dir().join("mediator");
     if let Err(e) = layout::migrate(&old, &layout::config_dir()) {
         eprintln!("brainstorm-ui: could not bring the old settings over: {e}");
     }
     i18n::set_language(layout::language(&layout::config_dir()));
-    let ui = build(app);
+    let ui = build(app, restart);
 
     let weak = Rc::downgrade(&ui);
     let session = Session::new(args, move |event| {
@@ -217,12 +222,13 @@ fn main_menu() -> gio::Menu {
     }
     rest.append_submenu(Some(tr("Language")), &languages);
     rest.append(Some(tr("Keyboard shortcuts")), Some("win.shortcuts"));
+    rest.append(Some(tr("Check for updates")), Some("win.check-updates"));
     rest.append(Some(tr("About brAInstorm")), Some("win.about"));
     menu.append_section(None, &rest);
     menu
 }
 
-fn build(app: &adw::Application) -> Rc<Ui> {
+fn build(app: &adw::Application, restart: Rc<Cell<bool>>) -> Rc<Ui> {
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title(APP_NAME)
@@ -247,6 +253,12 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         b.set_tooltip_text(Some(tr("Main menu")));
     });
     header.pack_end(&menu_button);
+    let update = gtk::Button::builder()
+        .action_name("win.update")
+        .visible(false)
+        .css_classes(["suggested-action"])
+        .build();
+    header.pack_end(&update);
 
     let spinner = gtk::Spinner::builder()
         .spinning(true)
@@ -321,6 +333,12 @@ fn build(app: &adw::Application) -> Rc<Ui> {
 
     let toasts = adw::ToastOverlay::new();
     toasts.set_child(Some(&stack));
+    let weak = toasts.downgrade();
+    let updater = Updater::new(update, move |message| {
+        if let Some(toasts) = weak.upgrade() {
+            add_toast(&toasts, message);
+        }
+    });
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.add_top_bar(&lost);
@@ -342,6 +360,8 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         apps,
         lost,
         menu_button,
+        updater,
+        restart,
         corner,
         escape: gtk::ShortcutController::new(),
         said: RefCell::default(),
@@ -439,6 +459,12 @@ fn corner_keys(named: bool) -> gtk::Box {
     row
 }
 
+fn add_toast(toasts: &adw::ToastOverlay, message: &str) {
+    let toast = adw::Toast::new(message);
+    toast.set_use_markup(false);
+    toasts.add_toast(toast);
+}
+
 /// The apps that live in this canvas.
 fn apps_in(canvas: &Canvas) -> Rc<Apps> {
     let weak = canvas.downgrade();
@@ -483,6 +509,8 @@ impl Ui {
             ui.asking.set(false);
             if response == "close" {
                 ui.quit(&session);
+            } else {
+                ui.restart.set(false);
             }
         });
         // The question must be answerable with the keyboard an app may hold.
@@ -577,9 +605,7 @@ impl Ui {
     }
 
     fn toast(&self, message: &str) {
-        let toast = adw::Toast::new(message);
-        toast.set_use_markup(false);
-        self.toasts.add_toast(toast);
+        add_toast(&self.toasts, message);
     }
 
     /// Brings the pill up to date with the room.
@@ -826,6 +852,26 @@ fn add_actions(app: &adw::Application, ui: &Rc<Ui>, session: &Rc<Session>) {
     add("fit", false, Box::new(|ui, _| ui.canvas.fit()));
     add("shortcuts", false, Box::new(|ui, _| show_shortcuts(ui)));
     add("about", false, Box::new(|ui, _| show_about(ui)));
+    add(
+        "check-updates",
+        false,
+        Box::new(|ui, _| {
+            let updater = ui.updater.clone();
+            glib::spawn_future_local(async move { updater.check(true).await });
+        }),
+    );
+    let s = session.clone();
+    let weak = Rc::downgrade(ui);
+    let update = gio::SimpleAction::new("update", None);
+    update.connect_activate(move |_, _| {
+        if let Some(ui) = weak.upgrade()
+            && ui.updater.press()
+        {
+            ui.restart.set(true);
+            ui.request_close(&s);
+        }
+    });
+    ui.window.add_action(&update);
     let s = session.clone();
     let weak = Rc::downgrade(ui);
     let close = gio::SimpleAction::new("close", None);
@@ -956,6 +1002,7 @@ fn watch_signals(ui: &Rc<Ui>, session: &Rc<Session>) {
             } else {
                 // No question, and not `window.close()`: with a dialog open that only
                 // closes the dialog.
+                ui.restart.set(false);
                 ui.quit(&session);
             }
         }

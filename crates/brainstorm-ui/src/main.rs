@@ -9,10 +9,13 @@ mod session;
 mod shortcuts;
 mod supervise;
 mod text;
+mod update;
 mod window;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
+use std::cell::Cell;
+use std::rc::Rc;
 
 pub const APP_ID: &str = "io.github.samluiz.Brainstorm";
 pub const APP_NAME: &str = "brAInstorm";
@@ -97,12 +100,18 @@ fn main() -> glib::ExitCode {
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::default())
         .build();
+    let restart = Rc::new(Cell::new(false));
+    let wanted = restart.clone();
     app.connect_activate(move |app| match app.active_window() {
         Some(window) => window.present(),
-        None => window::open(app, args.clone()),
+        None => window::open(app, args.clone(), wanted.clone()),
     });
     // The arguments are ours; GApplication must not try to read them.
-    app.run_with_args::<&str>(&[])
+    let code = app.run_with_args::<&str>(&[]);
+    if restart.get() {
+        update::restart();
+    }
+    code
 }
 
 #[cfg(test)]

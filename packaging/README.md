@@ -70,6 +70,16 @@ and fonts. Global shortcuts also need an XDG desktop portal that implements them
 
 On a PulseAudio desktop (PipeWire not the audio server) brAInstorm does not work.
 
+## Updates
+
+The window asks GitHub once a day, and 5 seconds after it opens, for the newest release
+(`crates/brainstorm-ui/src/update.rs`). If there is one, a button appears in the header: it
+downloads the AppImage next to the running one, compares it with the release's
+`SHA256SUMS`, and renames it over the old file, whose name and permissions stay. So the
+directory has to be writable. The sum guards against a damaged download, not against a
+compromised GitHub account: the release is not signed. Outside an AppImage nothing is
+asked unless the user does, and the button opens the release page.
+
 ## What is inside
 
 GTK 4.14, libadwaita 1.5 and their dependencies (minus the AppImage excludelist and
@@ -115,4 +125,4 @@ process, and gives every program it starts the values it found.
 - The preflight looks for modules in the usual directories
   (`/usr/lib/x86_64-linux-gnu`, `/usr/lib64`, `/usr/lib`, `/usr/local/...`, and
   `PIPEWIRE_MODULE_DIR`, `SPA_PLUGIN_DIR`). `BRAINSTORM_SKIP_PREFLIGHT=1` skips it.
-- The AppImage is not signed and has no update information.
+- The AppImage is not signed and has no zsync update information; it updates itself (below).

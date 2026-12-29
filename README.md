@@ -23,8 +23,8 @@ the identity, [packaging/README.md](packaging/README.md) the AppImage and its li
 Everything lives on `main`; a tag publishes it. Set `version` in `Cargo.toml`, run
 `cargo check` so that `Cargo.lock` follows, commit, then:
 
-    git tag v0.6.0
-    git push origin main v0.6.0
+    git tag v0.6.1
+    git push origin main v0.6.1
 
 GitHub Actions refuses a tag that is not on `main` or differs from `Cargo.toml`, runs the
 tests, builds the AppImage, runs it on Ubuntu 24.04 and Fedora 44, and publishes the

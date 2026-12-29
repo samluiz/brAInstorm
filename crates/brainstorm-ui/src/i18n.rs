@@ -173,6 +173,14 @@ const PT: &[(&str, &str)] = &[
     ("Not available on this desktop ({}).", "Indisponível neste sistema ({})."),
     ("Talk out loud with Claude and ChatGPT, and let them hear each other.\n\nbrAInstorm is independent: it is not affiliated with or endorsed by Anthropic or OpenAI. Claude is a trademark of Anthropic and ChatGPT of OpenAI.",
      "Converse em voz alta com o Claude e o ChatGPT, e deixe que um ouça o outro.\n\nO brAInstorm é independente: não é afiliado à Anthropic nem à OpenAI, nem endossado por elas. Claude é marca da Anthropic, e ChatGPT, da OpenAI."),
+    // Newer versions.
+    ("Check for updates", "Buscar atualizações"),
+    ("Update to {}", "Atualizar para {}"),
+    ("Downloading… {}%", "Baixando… {}%"),
+    ("Restart to update", "Reiniciar para atualizar"),
+    ("brAInstorm is up to date.", "O brAInstorm está atualizado."),
+    ("Could not check for updates: {}", "Não foi possível buscar atualizações: {}"),
+    ("Could not update: {}", "Não foi possível atualizar: {}"),
     // Closing.
     ("Close brAInstorm?", "Fechar o brAInstorm?"),
     ("Cancel", "Cancelar"),

@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/brainstorm-core", "crates/brainstorm-audio", "crates/brainstorm", "crates/brainstorm-protocol", "crates/brainstorm-ui", "crates/brainstorm-embed"]
 [workspace.package]
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 license = "MIT"
 [workspace.dependencies]
