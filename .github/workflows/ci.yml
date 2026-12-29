@@ -1,0 +1,20 @@
+# Checks every push to main and every pull request. release.yml runs it before building.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: .build-cache
+          key: test-${{ hashFiles('Cargo.lock', 'packaging/Dockerfile', 'scripts/build-embed-deps.sh') }}
+      - run: CACHE="$PWD/.build-cache" packaging/test.sh

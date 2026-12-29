@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=brAInstorm
+Comment=Talk out loud with Claude and ChatGPT, who hear you and each other
+Exec=brainstorm-ui
+Icon=io.github.samluiz.Brainstorm
+Terminal=false
+Categories=AudioVideo;Audio;
+Keywords=voice;talk;conversation;brainstorm;Claude;ChatGPT;AI;assistant;
+StartupNotify=true
+StartupWMClass=io.github.samluiz.Brainstorm
+SingleMainWindow=true

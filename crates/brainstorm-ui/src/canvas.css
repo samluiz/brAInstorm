@@ -1,0 +1,233 @@
+/* The named colours come from canvas/brand.rs. Colour means a voice: coral, mint and volt
+   appear only where that participant is meant, and volt on the one primary action. */
+brainstormcanvas {
+  background-color: @window_bg_color;
+  color: @window_fg_color;
+}
+
+brainstormcanvas .participant {
+  background-color: @card_bg_color;
+  color: @card_fg_color;
+  border: 1px solid @brand_line;
+  border-radius: 18px;
+  padding: 16px;
+  outline: 0 solid transparent;
+  outline-offset: -1px;
+  box-shadow: 0 10px 28px -18px alpha(black, 0.45);
+  transition: box-shadow 200ms ease-out, border-color 200ms ease-out,
+    outline-color 200ms ease-out;
+}
+
+/* Speaking: a heavier frame, which reads without colour too, and a glow in the voice's
+   colour. */
+brainstormcanvas .participant.speaking {
+  outline-width: 3px;
+  outline-style: solid;
+}
+
+brainstormcanvas .participant.speaking.voice-user {
+  outline-color: @voice_user;
+  border-color: @voice_user;
+  box-shadow: 0 0 36px -2px alpha(@voice_user, 0.45);
+}
+
+brainstormcanvas .participant.speaking.voice-claude {
+  outline-color: @voice_claude;
+  border-color: @voice_claude;
+  box-shadow: 0 0 36px -2px alpha(@voice_claude, 0.50);
+}
+
+brainstormcanvas .participant.speaking.voice-gpt {
+  outline-color: @voice_gpt;
+  border-color: @voice_gpt;
+  box-shadow: 0 0 36px -2px alpha(@voice_gpt, 0.45);
+}
+
+brainstormcanvas .participant.speaking.voice-other {
+  outline-color: @brand_muted;
+}
+
+brainstormcanvas .participant.held-back {
+  border: 2px dashed @brand_muted;
+  padding: 15px;
+}
+
+brainstormcanvas .participant.offline {
+  color: @brand_muted;
+  box-shadow: none;
+}
+
+brainstormcanvas .header {
+  min-height: 26px;
+}
+
+brainstormcanvas .name {
+  font-weight: 800;
+  font-size: 1.2em;
+}
+
+/* The floor, in words: it does not depend on colour. */
+brainstormcanvas .floor-badge {
+  background-color: @window_fg_color;
+  color: @window_bg_color;
+  border-radius: 999px;
+  padding: 1px 10px;
+  font-size: 0.8em;
+  font-weight: bold;
+}
+
+brainstormcanvas wave {
+  color: @brand_muted;
+}
+
+brainstormcanvas .voice-user wave {
+  color: @voice_user;
+}
+
+brainstormcanvas .voice-claude wave {
+  color: @voice_claude;
+}
+
+brainstormcanvas .voice-gpt wave {
+  color: @voice_gpt;
+}
+
+brainstormcanvas .offline wave {
+  color: @brand_line;
+}
+
+brainstormcanvas .status {
+  color: @brand_muted;
+}
+
+brainstormcanvas .speaking .status {
+  color: @card_fg_color;
+  font-weight: bold;
+}
+
+brainstormcanvas .open {
+  border-radius: 999px;
+  min-height: 30px;
+}
+
+brainstormcanvas .participant.expanded {
+  padding: 10px 10px 2px;
+}
+
+brainstormcanvas .participant.expanded.held-back {
+  padding: 9px 9px 1px;
+}
+
+brainstormcanvas .expanded .header {
+  padding-left: 6px;
+}
+
+brainstormcanvas .tool {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0 2px;
+  border-radius: 999px;
+}
+
+brainstormcanvas .keyboard {
+  background-color: @window_fg_color;
+  color: @window_bg_color;
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+
+brainstormcanvas .participant.has-keyboard {
+  border-color: @window_fg_color;
+}
+
+brainstormcanvas .app-area {
+  background-color: @view_bg_color;
+  color: @view_fg_color;
+  border-radius: 10px;
+}
+
+brainstormcanvas .notice.over-app {
+  padding: 18px;
+  background-color: @dialog_bg_color;
+  color: @dialog_fg_color;
+}
+
+/* Two diagonal strokes in the corner. */
+brainstormcanvas .grip {
+  background-image: linear-gradient(
+    135deg,
+    transparent 45%,
+    alpha(currentColor, 0.45) 45%,
+    alpha(currentColor, 0.45) 52%,
+    transparent 52%,
+    transparent 68%,
+    alpha(currentColor, 0.45) 68%,
+    alpha(currentColor, 0.45) 75%,
+    transparent 75%
+  );
+}
+
+/* The floating pill: one sentence and one button. */
+brainstormcanvas .dock {
+  background-color: @card_bg_color;
+  color: @card_fg_color;
+  border: 1px solid @brand_line;
+  border-radius: 999px;
+  padding: 5px 5px 5px 20px;
+  /* The same height with or without its button. */
+  min-height: 34px;
+  box-shadow: 0 12px 32px -14px alpha(black, 0.55);
+}
+
+brainstormcanvas .dock button {
+  border-radius: 999px;
+  min-width: 68px;
+  min-height: 34px;
+  padding: 0 14px;
+  font-weight: bold;
+  transition: background-color 180ms ease-out, color 180ms ease-out;
+}
+
+brainstormcanvas .full-size {
+  background-color: @card_bg_color;
+  color: @card_fg_color;
+  border: 1px solid @brand_line;
+}
+
+brainstormcanvas .onboarding .step {
+  color: @brand_muted;
+}
+
+brainstormcanvas .onboarding .step.current {
+  color: @window_fg_color;
+  font-weight: bold;
+}
+
+brainstormcanvas .step-number {
+  min-width: 22px;
+  min-height: 22px;
+  border-radius: 999px;
+  border: 1px solid @brand_line;
+  font-size: 0.82em;
+  font-weight: bold;
+}
+
+brainstormcanvas .step.current .step-number {
+  background-color: @window_fg_color;
+  border-color: @window_fg_color;
+  color: @window_bg_color;
+}
+
+brainstormcanvas .onboarding .note {
+  color: @brand_muted;
+  font-size: 0.88em;
+}
+
+/* Toasts stay above the pill. */
+toast {
+  margin-bottom: 72px;
+}
+
+.failure-detail {
+  padding: 12px;
+}

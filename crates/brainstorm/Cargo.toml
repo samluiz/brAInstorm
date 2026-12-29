@@ -1,0 +1,12 @@
+[package]
+name = "brainstorm"
+version.workspace = true
+edition.workspace = true
+[dependencies]
+brainstorm-core.workspace = true
+brainstorm-audio.workspace = true
+brainstorm-protocol.workspace = true
+anyhow.workspace = true
+signal-hook = "0.3"
+libc = "0.2"
+serde_json = "1"

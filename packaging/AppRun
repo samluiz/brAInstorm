@@ -1,0 +1,260 @@
+#!/bin/sh
+# Entry point of the AppImage. It sets no environment variable: the libraries are found
+# through RUNPATH and the rest is handled inside brainstorm-ui (see env-shim.c).
+set -eu
+
+HERE=$(dirname -- "$(readlink -f -- "$0")")
+APP=io.github.samluiz.Brainstorm
+
+say() { printf '%s\n' "$*" >&2; }
+die() { say "brAInstorm: $*"; exit 1; }
+
+usage() {
+  cat <<'USAGE'
+usage: brAInstorm.AppImage [window options]     open the window
+       brAInstorm.AppImage --cli ARGS...        run the `brainstorm` command (try --cli --help)
+       brAInstorm.AppImage --install            add to the applications menu (needed for
+                                              global shortcuts); run again after moving it
+       brAInstorm.AppImage --uninstall          remove what --install added
+       brAInstorm.AppImage --check              check what this system is missing
+
+BRAINSTORM_SKIP_PREFLIGHT=1 skips the checks made before starting.
+USAGE
+}
+
+# ---------------------------------------------------------------- --install
+
+DATA=${XDG_DATA_HOME:-}
+case $DATA in /*) ;; *) DATA=${HOME:?HOME is not set}/.local/share ;; esac
+MANIFEST=$DATA/brainstorm/appimage-installed.sha256
+
+hash_of() { sha256sum -- "$1" | cut -d' ' -f1; }
+# Whether this file is one we put there, unchanged.
+ours() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ -f "$MANIFEST" ] &&
+    grep -qxF -- "$(hash_of "$1")  $1" "$MANIFEST"
+}
+
+targets() {
+  printf '%s\n' \
+    "$DATA/applications/$APP.desktop" \
+    "$DATA/icons/hicolor/scalable/apps/$APP.svg" \
+    "$DATA/icons/hicolor/symbolic/apps/$APP-symbolic.svg"
+}
+
+# What --install wrote when the app was called Mediator goes, as far as it is unchanged.
+remove_old_entry() {
+  old=$DATA/mediator/appimage-installed.sha256
+  [ -f "$old" ] || return 0
+  kept=0
+  while IFS= read -r target; do
+    case $target in */io.github.samluiz.Mediator*) ;; *) continue ;; esac
+    [ -e "$target" ] || [ -L "$target" ] || continue
+    if [ -f "$target" ] && [ ! -L "$target" ] &&
+      grep -qxF -- "$(hash_of "$target")  $target" "$old"; then
+      rm -- "$target"
+      echo "removed $target (Mediator, the old name)"
+    else
+      say "kept $target: it changed since it was installed"
+      kept=1
+    fi
+  done <<LIST
+$(cut -c67- -- "$old" | sort -u)
+LIST
+  [ "$kept" = 0 ] || return 0
+  rm -- "$old"
+  rmdir -- "$DATA/mediator" 2>/dev/null || true
+}
+
+install_entry() {
+  [ -n "${APPIMAGE:-}" ] && [ "$(readlink -f -- "${APPDIR:-/}")" = "$HERE" ] ||
+    die "--install only works when run from the AppImage file"
+  # These cannot be written into the Exec line of a desktop file.
+  case $APPIMAGE in
+    *['"`$\%']* | *'
+'*) die "the path of the AppImage has characters a desktop file cannot hold: $APPIMAGE" ;;
+  esac
+  stage=$(mktemp -d)
+  trap 'rm -rf -- "$stage"' EXIT
+  exec_line=$APPIMAGE
+  case $exec_line in *[!A-Za-z0-9/_.+-]*) exec_line="\"$exec_line\"" ;; esac
+  while IFS= read -r line; do
+    case $line in
+      Exec=*) printf 'Exec=%s\nTryExec=%s\n' "$exec_line" "$APPIMAGE" ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done <"$HERE/usr/share/applications/$APP.desktop" >"$stage/1"
+  cp -- "$HERE/usr/share/icons/hicolor/scalable/apps/$APP.svg" "$stage/2"
+  cp -- "$HERE/usr/share/icons/hicolor/symbolic/apps/$APP-symbolic.svg" "$stage/3"
+
+  # Check everything before touching anything.
+  refused=0 i=0
+  while IFS= read -r target; do
+    i=$((i + 1))
+    [ -e "$target" ] || [ -L "$target" ] || continue
+    if ! ours "$target" && ! { [ ! -L "$target" ] && cmp -s -- "$stage/$i" "$target"; }; then
+      say "brAInstorm: $target exists and was not created by --install"
+      refused=1
+    fi
+  done <<LIST
+$(targets)
+LIST
+  [ "$refused" = 0 ] ||
+    die "nothing was changed (installed with scripts/install.sh? uninstall that first)"
+
+  mkdir -p -- "$DATA/brainstorm"
+  : >"$stage/manifest"
+  i=0
+  while IFS= read -r target; do
+    i=$((i + 1))
+    printf '%s  %s\n' "$(hash_of "$stage/$i")" "$target" >>"$stage/manifest"
+  done <<LIST
+$(targets)
+LIST
+  # Record first, so that an interrupted run can be repeated.
+  cat "$stage/manifest" >>"$MANIFEST"
+  i=0
+  while IFS= read -r target; do
+    i=$((i + 1))
+    mkdir -p -- "$(dirname -- "$target")"
+    cp -- "$stage/$i" "$target.new"
+    chmod 644 "$target.new"
+    mv -f -- "$target.new" "$target"
+    echo "installed $target"
+  done <<LIST
+$(targets)
+LIST
+  cp -- "$stage/manifest" "$MANIFEST"
+  remove_old_entry
+  touch -- "$DATA/icons/hicolor"
+}
+
+uninstall_entry() {
+  [ -f "$MANIFEST" ] || { echo "Nothing installed by --install."; return 0; }
+  kept=0
+  while IFS= read -r target; do
+    [ -e "$target" ] || [ -L "$target" ] || continue
+    if ours "$target"; then
+      rm -- "$target"
+      echo "removed $target"
+    else
+      say "kept $target: it changed since it was installed"
+      kept=1
+    fi
+  done <<LIST
+$(cut -c67- -- "$MANIFEST" | sort -u)
+LIST
+  rm -- "$MANIFEST"
+  rmdir -- "$DATA/brainstorm" 2>/dev/null || true
+  return "$kept"
+}
+
+# ---------------------------------------------------------------- preflight
+
+# find_file RELATIVE DIR...: library and module directories differ between distributions
+# (Debian multiarch, Fedora and openSUSE lib64, Arch lib).
+find_file() {
+  wanted=$1
+  shift
+  for dir in "$@"; do
+    [ -e "$dir/$wanted" ] && return 0
+  done
+  return 1
+}
+LIBDIRS="/usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib /usr/local/lib/x86_64-linux-gnu /usr/local/lib64 /usr/local/lib"
+
+glibc_too_old() {
+  required=$(cat "$HERE/usr/share/brainstorm/glibc-required")
+  found=$(getconf GNU_LIBC_VERSION 2>/dev/null | cut -d' ' -f2)
+  glibc_message="glibc $required or newer (this system has ${found:-no glibc}): the distribution is too old"
+  [ -z "$found" ] ||
+    [ "$(printf '%s\n%s\n' "$required" "$found" | sort -V | head -n1)" != "$required" ]
+}
+
+# preflight ECHO_CANCEL(0|1): one line per missing thing; fails if anything is missing.
+preflight() {
+  missing=""
+  miss() { missing="$missing
+  - $1"; }
+
+  glibc_too_old && miss "$glibc_message"
+
+  # shellcheck disable=SC2086
+  find_file libpipewire-0.3.so.0 $LIBDIRS || miss "the PipeWire library (libpipewire-0.3.so.0)"
+  command -v pipewire >/dev/null 2>&1 || miss "the 'pipewire' program"
+  command -v pw-link >/dev/null 2>&1 || miss "the 'pw-link' program (PipeWire's command-line tools)"
+  if [ "$1" = 1 ]; then
+    modules=${PIPEWIRE_MODULE_DIR:-}
+    plugins=${SPA_PLUGIN_DIR:-}
+    for dir in $LIBDIRS; do
+      modules="$modules $dir/pipewire-0.3"
+      plugins="$plugins $dir/spa-0.2"
+    done
+    # shellcheck disable=SC2086
+    find_file libpipewire-module-echo-cancel.so $(echo "$modules" | tr ':' ' ') ||
+      miss "PipeWire's echo-cancel module (libpipewire-module-echo-cancel.so)"
+    # shellcheck disable=SC2086
+    find_file aec/libspa-aec-webrtc.so $(echo "$plugins" | tr ':' ' ') ||
+      miss "PipeWire's WebRTC echo canceller (spa-0.2/aec/libspa-aec-webrtc.so)"
+  fi
+  if command -v pw-link >/dev/null 2>&1 && ! pw-link -o >/dev/null 2>&1; then
+    miss "a running PipeWire server ('pw-link -o' cannot reach it)"
+  fi
+  command -v wireplumber >/dev/null 2>&1 ||
+    say "brAInstorm: warning: 'wireplumber' was not found; the audio may not be routed"
+
+  [ -z "$missing" ] && return 0
+  text="brAInstorm cannot run on this system. Missing:$missing
+
+The README lists the packages of each distribution."
+  say "$text"
+  # Started from the applications menu, nobody reads stderr.
+  if [ "${2:-}" = window ] && [ ! -t 2 ]; then
+    if command -v zenity >/dev/null 2>&1; then
+      zenity --error --no-markup --title=brAInstorm --text="$text" 2>/dev/null || true
+    elif command -v kdialog >/dev/null 2>&1; then
+      kdialog --title brAInstorm --error "$text" 2>/dev/null || true
+    elif command -v notify-send >/dev/null 2>&1; then
+      notify-send brAInstorm "$text" 2>/dev/null || true
+    fi
+  fi
+  return 1
+}
+
+# ---------------------------------------------------------------- dispatch
+
+skip=${BRAINSTORM_SKIP_PREFLIGHT:-0}
+wants_echo_cancel() {
+  for arg in "$@"; do
+    [ "$arg" != --no-echo-cancel ] || { echo 0; return; }
+  done
+  echo 1
+}
+
+case ${1:-} in
+  --install) install_entry ;;
+  --uninstall) uninstall_entry ;;
+  --check) preflight 1 && echo "Everything brAInstorm needs was found." ;;
+  --cli)
+    shift
+    # Only `start` needs the host's tools; without libpipewire nothing runs at all.
+    if [ "${1:-}" = start ] && [ "$skip" != 1 ]; then
+      preflight "$(wants_echo_cancel "$@")" || exit 1
+    elif glibc_too_old; then
+      die "needs $glibc_message"
+    elif ! find_file libpipewire-0.3.so.0 $LIBDIRS && [ "$skip" != 1 ]; then
+      die "the PipeWire library (libpipewire-0.3.so.0) is not installed"
+    fi
+    exec "$HERE/usr/bin/brainstorm" "$@"
+    ;;
+  -h | --help) usage ;;
+  --version)
+    ! glibc_too_old || die "needs $glibc_message"
+    exec "$HERE/usr/bin/brainstorm-ui" --version ;;
+  *)
+    if [ "$skip" != 1 ]; then
+      preflight "$(wants_echo_cancel "$@")" window || exit 1
+    fi
+    exec "$HERE/usr/bin/brainstorm-ui" "$@"
+    ;;
+esac

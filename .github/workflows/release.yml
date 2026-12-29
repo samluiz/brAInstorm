@@ -1,0 +1,73 @@
+# A tag vX.Y.Z on main becomes a GitHub release with the AppImage. See README.md.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The tag names the version in Cargo.toml and is on main
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but Cargo.toml says $version"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+  test:
+    needs: tag
+    uses: ./.github/workflows/ci.yml
+  build:
+    needs: tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: packaging/build-appimage.sh
+      - name: Run the AppImage on the oldest and the newest distribution
+        run: packaging/tests/matrix.sh ubuntu2404 fedora44
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: matrix-logs
+          path: dist/matrix
+          if-no-files-found: ignore
+      - name: Collect the release files
+        run: |
+          # No version in the name: the website links to releases/latest/download/<name>.
+          mkdir release
+          cp dist/brAInstorm-*-x86_64.AppImage release/brAInstorm-x86_64.AppImage
+          cp dist/brAInstorm-*-source.tar.xz release/
+          cd release
+          sha256sum -- * >SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+  publish:
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --generate-notes \
+            --title "brAInstorm ${GITHUB_REF_NAME#v}"

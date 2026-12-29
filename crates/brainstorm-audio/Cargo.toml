@@ -1,0 +1,8 @@
+[package]
+name = "brainstorm-audio"
+version.workspace = true
+edition.workspace = true
+[dependencies]
+brainstorm-core.workspace = true
+anyhow.workspace = true
+pipewire = { version = "0.9", features = ["v0_3_49"] }

@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>brAInstorm: talk out loud with Claude and ChatGPT at once</title>
+<meta name="description" content="A Linux app where you, Claude and ChatGPT talk out loud, hands-free. They hear you, hear each other, and stop when you speak.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#16141F" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F7F4EC" media="(prefers-color-scheme: light)">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="canonical" href="https://brainstorm.samluiz.com/">
+<meta property="og:url" content="https://brainstorm.samluiz.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="brAInstorm: just talk. They stop.">
+<meta property="og:description" content="You, Claude and ChatGPT in one conversation, out loud and hands-free. A Linux desktop app.">
+<meta property="og:image" content="https://brainstorm.samluiz.com/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Just talk. They stop. Three waveforms: Claude, you and ChatGPT.">
+<meta name="twitter:card" content="summary_large_image">
+<script src="main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top wrap">
+  <a class="logo" href="#main" aria-label="brAInstorm, top of page">
+    <picture>
+      <source srcset="assets/logo-light.svg" media="(prefers-color-scheme: light)">
+      <img src="assets/logo-dark.svg" alt="brAInstorm" width="626" height="128">
+    </picture>
+  </a>
+  <nav aria-label="Page">
+    <a href="#feel">How it feels</a>
+    <a href="#hood">Under the hood</a>
+    <a href="#get">Get it</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero wrap" aria-labelledby="headline">
+  <div class="hero-copy">
+    <h1 id="headline"><span>Just talk.</span> <span>They stop.</span></h1>
+    <p class="lede">brAInstorm is a Linux app where you, Claude and ChatGPT talk out loud, hands-free: they hear you, hear each other, and stop when you speak.</p>
+    <p class="hero-get"><a class="download" href="https://github.com/samluiz/brAInstorm/releases/latest/download/brAInstorm-x86_64.AppImage">Download for Linux</a></p>
+    <p class="aside">This miniature is silent and scripted. Press <strong>Talk</strong> while one of them is mid-sentence.</p>
+  </div>
+
+  <div class="demo" id="demo" role="group" aria-label="Playable miniature of the brAInstorm canvas">
+    <div class="demo-head">
+      <div class="scripts" role="group" aria-label="Conversation">
+        <button type="button" data-script="0" aria-pressed="true">Hot dogs</button>
+        <button type="button" data-script="1" aria-pressed="false">Cat names</button>
+        <button type="button" data-script="2" aria-pressed="false">Flaky test</button>
+      </div>
+      <p class="floor">Floor: <b id="floor">open</b></p>
+    </div>
+
+    <div class="stage" id="stage">
+      <svg class="arrows" id="arrows" aria-hidden="true"></svg>
+      <p class="cue" id="cue" aria-hidden="true"></p>
+      <div class="node node-claude" data-who="claude">
+        <p class="who">Claude</p>
+        <div class="bars" aria-hidden="true"></div>
+        <p class="state">listening</p>
+      </div>
+      <div class="node node-gpt" data-who="gpt">
+        <p class="who">ChatGPT</p>
+        <div class="bars" aria-hidden="true"></div>
+        <p class="state">listening</p>
+      </div>
+      <div class="node node-you" data-who="you">
+        <p class="who">You</p>
+        <div class="bars" aria-hidden="true"></div>
+        <p class="state">listening</p>
+      </div>
+    </div>
+
+    <ol class="captions" id="captions" aria-label="Captions">
+      <li class="you"><b>You</b><p>Quick one. Is a hot dog a sandwich?</p></li>
+      <li class="claude"><b>Claude</b><p>Structurally, I'd say yes. Bread, filling, bread. The hinge is a technicality.</p></li>
+      <li class="gpt"><b>ChatGPT</b><p>The hinge is the whole point. By that logic a taco is a sandwich with ambitions.</p></li>
+    </ol>
+
+    <div class="controls">
+      <button type="button" class="talk" id="talk">
+        <svg viewBox="40 12 49 104" aria-hidden="true"><path d="M71 14 L43 68 H60 L55 114 L86 56 H68 Z"/></svg>
+        <span>Talk</span>
+      </button>
+      <p class="hint" id="hint">Cut in whenever you like.</p>
+      <button type="button" class="pause" id="pause">Pause</button>
+    </div>
+    <p class="sr-only" id="announce" aria-live="polite"></p>
+    <noscript><style>.controls, .scripts, .floor { display: none; } .captions { height: auto; -webkit-mask-image: none; mask-image: none; }</style><p class="hint">The playable version needs JavaScript. Above is how a conversation starts.</p></noscript>
+  </div>
+</section>
+
+<section class="feel wrap" id="feel" aria-labelledby="feel-h">
+  <h2 id="feel-h">How it feels</h2>
+
+  <article class="moment">
+    <div class="moment-copy">
+      <h3>They know who is talking.</h3>
+      <p>Voice apps can't tell one voice from another. So before the other AI's words arrive, each one hears a short recorded cue with a name. When you answer whoever just spoke, there is no cue at all.</p>
+    </div>
+    <figure class="score" aria-label="Claude's sentence reaches ChatGPT after a spoken cue, then catches up by playing slightly faster."><div class="lane"><span class="lane-label">Claude says</span><div class="track"><svg viewBox="0 0 720 48" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 24H720"/><path class="w-c" d="M5 18.3v11.4M15 14.7v18.6M25 15.5v16.9M35 12.3v23.5M45 11.4v25.3M55 17.8v12.3M65 18.3v11.3M75 7.5v33.0M85 14.9v18.2M95 15.2v17.5M105 5.3v37.5M115 12.3v23.4M125 7.9v32.2M135 12.8v22.3M145 11.4v25.2M155 17.5v12.9M165 13.0v22.0M175 12.0v23.9M185 15.9v16.2M245 12.9v22.2M255 12.2v23.6M265 17.9v12.1M275 8.1v31.8M285 9.6v28.8M295 13.4v21.2M305 17.2v13.5M315 5.1v37.8M325 11.2v25.6M335 8.5v31.1M345 7.6v32.8M355 11.3v25.4M365 11.2v25.6M435 17.4v13.3M445 12.4v23.2M455 14.7v18.5M465 8.4v31.2M475 8.3v31.4M485 17.5v13.0M495 16.9v14.1M505 16.0v16.0M515 7.1v33.9M525 13.9v20.2M535 12.4v23.1M545 16.8v14.5M555 16.2v15.7"/></svg></div></div><div class="lane"><span class="lane-label">ChatGPT hears</span><div class="track"><svg viewBox="0 0 720 48" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 24H720"/><path class="w-cue" d="M5 20.9v6.2M15 16.7v14.5M25 20.8v6.4M35 17.0v14.0M45 20.7v6.7M55 19.4v9.2M65 14.0v20.0M75 19.4v9.1M85 16.2v15.6M95 17.5v13.0M105 17.5v13.0M115 17.2v13.5M125 19.5v9.0M135 15.0v18.0M145 20.4v7.2M155 19.5v8.9M165 21.1v5.8M175 19.7v8.5M185 19.2v9.5M195 17.2v13.7M205 20.2v7.7"/><path class="w-c" d="M225 18.3v11.4M235 15.1v17.9M245 15.8v16.5M255 12.5v23.0M265 11.6v24.9M275 17.9v12.2M285 18.4v11.2M295 7.6v32.9M305 14.9v18.1M315 15.2v17.5M325 5.2v37.6M335 12.3v23.5M345 7.8v32.4M355 12.7v22.6M365 11.2v25.6M375 17.4v13.2M385 12.7v22.6M395 11.5v25.0M405 15.9v16.2M425 12.9v22.2M435 12.2v23.6M445 17.9v12.1M455 8.1v31.8M465 9.6v28.8M475 13.4v21.2M485 17.2v13.5M495 5.1v37.8M505 11.2v25.6M515 8.5v31.1M525 7.6v32.8M535 11.3v25.4M545 11.2v25.6M565 17.4v13.3M575 12.3v23.4M585 14.7v18.6M595 8.4v31.3M605 8.3v31.4M615 17.5v13.0M625 16.9v14.1M635 16.0v16.0M645 7.1v33.9M655 13.9v20.1M665 12.5v23.0M675 16.8v14.4M685 16.2v15.5"/></svg><span class="note" style="left:0">“From Claude:”</span><span class="note" style="left:58%">a little faster, until it is live again</span></div></div></figure>
+  </article>
+
+  <article class="moment">
+    <div class="moment-copy">
+      <h3>Interrupt whenever.</h3>
+      <p>Start speaking and whoever is talking stops, and the rest of that sentence is dropped. A short noise, like a tap on the desk, does not count.</p>
+    </div>
+    <figure class="score" aria-label="A short tap is ignored. When you speak, ChatGPT stops after 150 milliseconds and the rest of its sentence is never heard."><div class="lane"><span class="lane-label">ChatGPT</span><div class="track"><svg viewBox="0 0 720 48" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 24H720"/><path class="w-m" d="M5 16.1v15.9M15 15.1v17.8M25 10.9v26.2M35 14.8v18.4M45 13.9v20.3M55 12.5v22.9M65 16.8v14.3M75 12.7v22.6M85 10.9v26.2M95 8.6v30.9M105 17.3v13.5M115 14.4v19.2M125 17.1v13.8M135 7.3v33.4M145 8.7v30.6M155 17.5v12.9M165 4.5v39.0M175 4.6v38.7M185 8.9v30.2M195 9.4v29.2M205 15.8v16.4M215 17.8v12.4M225 10.7v26.6M235 17.3v13.5M245 15.5v17.0M255 14.9v18.2M265 17.8v12.3M275 12.2v23.6M285 12.7v22.6M295 7.7v32.5M305 12.1v23.7M315 10.9v26.1M325 13.0v22.1M335 11.4v25.1M345 14.2v19.7M355 16.5v15.0M365 9.6v28.7M375 10.6v26.8M385 12.6v22.8M395 13.8v20.5"/><path class="w-ghost" d="M415 16.3v15.4M425 13.9v20.3M435 12.9v22.2M445 17.8v12.3M455 19.0v10.0M465 14.5v18.9M475 15.5v17.1M485 8.5v30.9M495 9.7v28.5M505 10.7v26.7M515 11.1v25.8M525 9.6v28.7M535 16.4v15.2M545 12.5v23.0M555 16.2v15.5M565 6.6v34.8M575 17.7v12.6M585 8.2v31.6M595 17.8v12.5M605 10.6v26.8M615 15.1v17.8M625 14.7v18.6M635 10.6v26.9M645 19.6v8.8M655 19.6v8.8M665 12.5v22.9"/></svg><span class="note note-r" style="right:0">never said</span></div></div><div class="lane"><span class="lane-label">You</span><div class="track"><svg viewBox="0 0 720 48" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 24H720"/><path class="w-v" d="M125 19.2v9.6M135 18.0v12.0"/><path class="w-v" d="M385 14.0v19.9M395 12.4v23.2M405 10.6v26.8M415 7.9v32.2M425 9.5v29.0M435 6.5v35.0M445 17.9v12.3M455 11.6v24.7M465 4.6v38.8M475 8.5v31.0M485 4.7v38.7M495 16.1v15.9M505 10.8v26.4M515 14.1v19.8M525 9.8v28.4M535 9.5v29.0M545 17.7v12.6M555 15.0v18.0M565 14.3v19.3M575 6.2v35.6M585 8.8v30.4M595 16.9v14.3M605 10.0v27.9M615 18.0v11.9M625 14.1v19.8"/></svg><span class="note" style="left:13%">a tap: ignored</span><span class="note" style="left:53%">150 ms in: it stops</span></div></div></figure>
+  </article>
+
+  <article class="moment">
+    <div class="moment-copy">
+      <h3>No headphones.</h3>
+      <p>Leave the speakers on. Echo cancellation removes the assistants' own voices from your microphone, so what gets through is you.</p>
+    </div>
+    <figure class="score" aria-label="The speakers play Claude and ChatGPT, the microphone picks up both plus you, and only you get through."><div class="lane"><span class="lane-label">Speakers play</span><div class="track"><svg viewBox="0 0 720 48" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 24H720"/><path class="w-c" d="M15 19.2v9.6M25 14.6v18.8M35 13.9v20.2M45 14.7v18.7M55 17.0v14.1M65 10.1v27.9M75 9.4v29.2M85 12.6v22.8M95 12.5v23.0M105 15.7v16.6M115 18.6v10.8M125 14.0v19.9M135 11.5v25.0M145 18.0v12.1M155 9.5v28.9M165 16.4v15.1M175 16.8v14.5M185 19.1v9.7M195 10.4v27.2M205 14.1v19.8M215 13.5v21.0"/><path class="w-m" d="M275 12.8v22.3M285 19.2v9.7M295 19.7v8.6M305 9.3v29.5M315 17.3v13.4M325 17.7v12.6M335 11.2v25.6M345 14.6v18.8M355 7.7v32.5M365 15.8v16.5M375 6.7v34.7M385 14.7v18.6M395 11.3v25.4M405 7.5v32.9M415 10.9v26.3M425 8.6v30.8M435 11.6v24.7M445 19.1v9.8M455 11.6v24.7M465 15.5v17.0M475 18.0v11.9"/></svg></div></div><div class="lane"><span class="lane-label">Mic picks up</span><div class="track"><svg viewBox="0 0 720 48" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 24H720"/><path class="w-c" d="M15 21.2v5.6M25 18.5v11.1M35 18.1v11.9M45 18.5v11.0M55 19.9v8.3M65 15.8v16.4M75 15.4v17.2M85 17.3v13.4M95 17.2v13.5M105 19.1v9.7M115 20.8v6.3M125 18.1v11.7M135 16.6v14.7M145 20.5v7.1M155 15.5v17.0M165 19.6v8.9M175 19.7v8.5M185 21.1v5.7M195 16.0v16.0M205 18.2v11.6M215 17.8v12.4"/><path class="w-m" d="M275 16.8v14.5M285 20.9v6.3M295 21.2v5.6M305 14.5v19.1M315 19.7v8.7M325 19.9v8.1M335 15.7v16.5M345 17.9v12.2M355 13.5v21.0M365 18.7v10.6M375 12.8v22.4M385 18.0v12.1M395 15.8v16.4M405 13.3v21.3M415 15.5v17.0M425 14.0v19.9M435 16.0v16.0M445 20.8v6.3M455 16.0v16.0M465 18.5v11.0M475 20.1v7.7"/><path class="w-v" d="M525 11.2v25.7M535 9.1v29.9M545 8.2v31.5M555 17.5v13.1M565 10.3v27.4M575 12.1v23.7M585 10.3v27.4M595 15.9v16.2M605 14.9v18.2M615 11.2v25.7M625 14.5v19.0M635 11.3v25.4M645 17.6v12.8M655 17.0v14.0M665 9.2v29.7M675 13.6v20.9M685 13.3v21.3M695 12.4v23.3M705 16.5v14.9"/></svg></div></div><div class="lane"><span class="lane-label">AIs get from it</span><div class="track"><svg viewBox="0 0 720 48" preserveAspectRatio="none" aria-hidden="true"><path class="base" d="M0 24H720"/><path class="w-v" d="M525 11.2v25.7M535 9.1v29.9M545 8.2v31.5M555 17.5v13.1M565 10.3v27.4M575 12.1v23.7M585 10.3v27.4M595 15.9v16.2M605 14.9v18.2M615 11.2v25.7M625 14.5v19.0M635 11.3v25.4M645 17.6v12.8M655 17.0v14.0M665 9.2v29.7M675 13.6v20.9M685 13.3v21.3M695 12.4v23.3M705 16.5v14.9"/></svg></div></div></figure>
+  </article>
+</section>
+
+<section class="hood" id="hood" aria-labelledby="hood-h">
+  <div class="wrap">
+    <header class="section-head">
+      <h2 id="hood-h">Under the hood</h2>
+      <p>A Rust daemon owns virtual PipeWire microphones and a mixer per AI. A floor state machine decides who is linked to whom. A GTK4 canvas with a nested Wayland compositor holds the real apps, signed in to your own accounts: no API keys, no servers of ours. Audio is routed on your machine; the apps send it to their providers as they always do.</p>
+    </header>
+
+    <figure class="routes" aria-labelledby="routes-cap">
+      <figcaption id="routes-cap">Four routes through PipeWire</figcaption>
+      <div class="route claude">
+        <p class="route-name">Claude's voice</p>
+        <ol>
+          <li><b>Claude app</b><span>voice mode</span></li>
+          <li><b><code>ai-claude-out</code></b><span>virtual sink</span></li>
+          <li class="ours"><b>Mixer for ChatGPT</b><span>cue, then voice</span></li>
+          <li><b><code>mic-gpt</code></b><span>virtual microphone</span></li>
+          <li><b>ChatGPT app</b><span>hears Claude</span></li>
+        </ol>
+      </div>
+      <div class="route gpt">
+        <p class="route-name">ChatGPT's voice</p>
+        <ol>
+          <li><b>ChatGPT app</b><span>voice mode</span></li>
+          <li><b><code>ai-gpt-out</code></b><span>virtual sink</span></li>
+          <li class="ours"><b>Mixer for Claude</b><span>cue, then voice</span></li>
+          <li><b><code>mic-claude</code></b><span>virtual microphone</span></li>
+          <li><b>Claude app</b><span>hears ChatGPT</span></li>
+        </ol>
+      </div>
+      <div class="route you">
+        <p class="route-name">Your voice</p>
+        <ol>
+          <li><b>Real microphone</b><span>you, plus the room</span></li>
+          <li class="ours"><b>Echo canceller</b><span>WebRTC</span></li>
+          <li><b><code>echo-clean</code></b><span>just you</span></li>
+          <li class="ours"><b>Both mixers</b><span>cue only if needed</span></li>
+          <li><b>Both apps</b><span>hear you</span></li>
+        </ol>
+      </div>
+      <div class="route both">
+        <p class="route-name">To your ears</p>
+        <ol>
+          <li><b>Both AI voices</b><span>one at a time</span></li>
+          <li class="ours"><b><code>echo-reference</code></b><span>what gets cancelled</span></li>
+          <li><b>Loudspeakers</b><span>no headphones</span></li>
+        </ol>
+      </div>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <caption>Who is linked to whom during a hands-free conversation</caption>
+        <thead><tr><th scope="col">Floor</th><th scope="col">The AIs hear</th><th scope="col">Speakers play</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Open</th><td>You, both of them</td><td>Both AIs</td></tr>
+          <tr><th scope="row"><i class="sw c"></i>Claude</th><td>You; ChatGPT also hears Claude</td><td>Claude only</td></tr>
+          <tr><th scope="row"><i class="sw m"></i>ChatGPT</th><td>You; Claude also hears ChatGPT</td><td>ChatGPT only</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="hard-h">Four hard problems</h3>
+    <dl class="hard">
+      <div>
+        <dt>Echo, with no headphones</dt>
+        <dd>Loudspeakers feed both assistants straight back into your microphone. Their voices reach the speakers only through a reference node, which PipeWire's WebRTC canceller subtracts from what the mic hears (other sounds on your machine are not cancelled).</dd>
+      </div>
+      <div>
+        <dt>Saying who is speaking</dt>
+        <dd>To a voice app, the other assistant sounds like just another person, or like you. Each AI gets its own mixer that plays a recorded name cue on a change of speaker, holds the voice until the cue ends, then catches up by playing it slightly faster at the same pitch, so no word is lost. Measured on simulated devices: the cue takes under a second, yet the last word of a five-second reply arrives only 70&nbsp;ms late.</dd>
+      </div>
+      <div>
+        <dt>Two assistants that always answer</dt>
+        <dd>Both will reply to anything, including each other, at the same time. The first to answer takes the floor, the other is kept off the speakers until it hears the holder and gives up, and your voice takes the floor from either after 150&nbsp;ms of speech.</dd>
+      </div>
+      <div>
+        <dt>Other apps' windows, inside ours</dt>
+        <dd>Wayland gives a program no way to grab another program's window. So the canvas is a small compositor itself (Casilda, patched for GTK&nbsp;4.14, with wlroots 0.20 linked in) that runs the real desktop app in its block, without reading what it draws or injecting input.</dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<section class="shot wrap" aria-labelledby="shot-h">
+  <h2 id="shot-h">The canvas itself</h2>
+  <figure>
+    <div class="frame">
+      <svg class="frame-sketch" viewBox="0 0 1600 900" aria-hidden="true">
+        <rect class="s-block" x="90" y="80" width="600" height="520" rx="24"/>
+        <rect class="s-block" x="910" y="80" width="600" height="520" rx="24"/>
+        <rect class="s-block" x="600" y="690" width="400" height="140" rx="24"/>
+        <path class="s-c" d="M600 740C440 740 390 700 390 612"/>
+        <path class="s-m" d="M1000 740C1160 740 1210 700 1210 612"/>
+        <path class="s-v" d="M700 330H900"/>
+        <text x="390" y="355">Claude Desktop</text>
+        <text x="1210" y="355">ChatGPT Desktop</text>
+        <text x="800" y="775">You</text>
+      </svg>
+      <img src="assets/app.png" width="1920" height="1080" loading="lazy" alt="The brAInstorm window: Claude is speaking, its voice travels along an arrow to ChatGPT, which listens, and your block is below them.">
+    </div>
+    <figcaption>The canvas while Claude speaks and ChatGPT listens.</figcaption>
+  </figure>
+</section>
+
+<section class="get wrap" id="get" aria-labelledby="get-h">
+  <h2 id="get-h">Get it</h2>
+  <div class="get-grid">
+    <div>
+      <!-- Always the newest release: release.yml publishes the file under this name. -->
+      <a class="download" id="download" href="https://github.com/samluiz/brAInstorm/releases/latest/download/brAInstorm-x86_64.AppImage">Download the AppImage</a>
+      <p class="small">x86_64 Linux. One file, make it executable, run it.</p>
+    </div>
+    <dl class="reqs">
+      <div><dt>Distributions</dt><dd>Fedora 40+, Ubuntu 24.04+, Debian 13, Arch, openSUSE Tumbleweed</dd></div>
+      <div><dt>Processor</dt><dd>x86_64</dd></div>
+      <div><dt>Audio</dt><dd>PipeWire. A microphone and loudspeakers are enough.</dd></div>
+      <div><dt>Bring your own</dt><dd>Claude Desktop and ChatGPT Desktop, with your own accounts and voice mode</dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer class="foot wrap">
+  <p class="made">Made by Samuel Luiz</p>
+  <p>brAInstorm is an independent project, not affiliated with or endorsed by Anthropic or OpenAI. Claude is a trademark of Anthropic; ChatGPT is a trademark of OpenAI.</p>
+  <p>Set in Bricolage Grotesque, under the <a href="assets/OFL-Bricolage.txt">SIL Open Font License</a>.</p>
+</footer>
+</body>
+</html>
