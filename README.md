@@ -34,6 +34,12 @@ The website is `site/`, a static website on Railway. To publish a change:
 
     cd site && railway up . --path-as-root --website --service landing
 
+## Licence
+
+[MIT](LICENSE), except two things that keep their own: the bundled Casilda library
+(`crates/brainstorm-embed/vendor/`, LGPL-2.1-only) and the Bricolage Grotesque font (SIL
+Open Font License).
+
 ## Independence
 
 brAInstorm is not affiliated with or endorsed by Anthropic or OpenAI. Claude is a trademark

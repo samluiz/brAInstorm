@@ -77,6 +77,7 @@ while ((${#queue[@]})); do
   done
 done
 
+install -D -m 644 /src/LICENSE "$SHARE/doc/brainstorm/LICENSE"
 # What is linked statically into brainstorm-ui (see README.md, "Licences").
 cp -r "$BRAINSTORM_EMBED_CACHE/prefix/licenses/." "$SHARE/doc/"
 vendor=/src/crates/brainstorm-embed/vendor
@@ -144,7 +145,7 @@ ARCH=x86_64 /opt/tools/appimagetool/AppRun --no-appstream \
 mv -f "/dist/$output.new" "/dist/$output"
 source=brAInstorm-$VERSION-source.tar.xz
 tar -C /src --owner=0 --group=0 --sort=name --exclude=__pycache__ --transform "s,^,brAInstorm-$VERSION/," \
-  -cJf "/dist/$source.new" .gitignore Cargo.lock Cargo.toml brand crates data docs packaging scripts
+  -cJf "/dist/$source.new" .gitignore LICENSE README.md Cargo.lock Cargo.toml brand crates data docs packaging scripts
 mv -f "/dist/$source.new" "/dist/$source"
 ls -l "/dist/$output" "/dist/$source"
 sha256sum "/dist/$output" "/dist/$source"

@@ -4,6 +4,7 @@ members = ["crates/brainstorm-core", "crates/brainstorm-audio", "crates/brainsto
 [workspace.package]
 version = "0.5.0"
 edition = "2024"
+license = "MIT"
 [workspace.dependencies]
 brainstorm-core = { path = "crates/brainstorm-core" }
 brainstorm-audio = { path = "crates/brainstorm-audio" }
